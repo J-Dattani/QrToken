@@ -1,5 +1,5 @@
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import {
   CheckCircleRounded,
@@ -19,7 +19,7 @@ import {
   Dialog,
   DialogContent,
   DialogTitle,
-  IconButton,
+  // Divider,
   MenuItem,
   Paper,
   Select,
@@ -27,80 +27,44 @@ import {
   Typography,
 } from "@mui/material";
 
+import {
+  getAdminMerchants,
+  updateMerchantKyc,
+} from "../../api/merchantsApi";
+
 const colors = {
   ink: "#29231E",
   muted: "#887767",
   border: "#E9DCCF",
 };
 
-const initialRequests = [
-  {
-    id: "VER-001",
-    merchantId: "MER-002",
-    merchant: "Urban Bites Cafe",
-    owner: "Aarav Patel",
-    email: "urbanbites@example.com",
-    category: "Cafe",
-    location: "Ahmedabad, Gujarat",
-    phone: "+91 98765 43210",
-    documents: ["Business registration", "Identity proof"],
-    submitted: "24 Oct 2026",
-    status: "Pending",
-    note: "",
-  },
-  {
-    id: "VER-002",
-    merchantId: "MER-004",
-    merchant: "Spice Route Kitchen",
-    owner: "Dev Mehta",
-    email: "spiceroute@example.com",
-    category: "Restaurant",
-    location: "Vadodara, Gujarat",
-    phone: "+91 98765 12345",
-    documents: [
-      "Business registration",
-      "Identity proof",
-      "Address proof",
-    ],
-    submitted: "27 Oct 2026",
-    status: "Pending",
-    note: "",
-  },
-  {
-    id: "VER-003",
-    merchantId: "MER-001",
-    merchant: "Shree Krishna Tea Stall",
-    owner: "Jaymin Dattani",
-    email: "krishna@example.com",
-    category: "Food & Beverage",
-    location: "Rajkot, Gujarat",
-    phone: "+91 98250 11234",
-    documents: ["Business registration", "Identity proof"],
-    submitted: "20 Oct 2026",
-    status: "Verified",
-    note: "Documents approved.",
-  },
-  {
-    id: "VER-004",
-    merchantId: "MER-005",
-    merchant: "Green Leaf Snacks",
-    owner: "Neha Joshi",
-    email: "greenleaf@example.com",
-    category: "Quick Service",
-    location: "Rajkot, Gujarat",
-    phone: "+91 98765 56789",
-    documents: ["Identity proof", "Address proof"],
-    submitted: "28 Oct 2026",
-    status: "Verified",
-    note: "Documents approved.",
-  },
-];
+const formatDate = (date) => {
+  if (!date) return "—";
+
+  return new Date(date).toLocaleDateString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+};
+
+const getKycStatus = (merchant) =>
+  merchant.kycStatus === "approved" ? "Verified" : "Pending";
+
+const getKycDocuments = (merchant) => {
+  const documents = merchant.kycDocs || {};
+
+  return [
+    documents.pan && "PAN",
+    documents.gst && "GST",
+    documents.bank && "Bank",
+  ].filter(Boolean);
+};
 
 function StatusChip({ status }) {
   const styles = {
     Pending: { bg: "#FFF1D6", color: "#9A6509" },
     Verified: { bg: "#E4F4EC", color: "#18794E" },
-    Rejected: { bg: "#FCE8E6", color: "#B93832" },
   };
 
   const style = styles[status] || styles.Pending;
@@ -164,6 +128,8 @@ function SummaryCard({ label, value, icon: Icon, color, bg }) {
 }
 
 function DetailRow({ label, value }) {
+  if (value === undefined || value === null || value === "") return null;
+
   return (
     <Box
       sx={{
@@ -195,85 +161,111 @@ function DetailRow({ label, value }) {
 }
 
 export default function VerificationPage() {
-  const [requests, setRequests] = useState(initialRequests);
+  const [merchants, setMerchants] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [actionLoading, setActionLoading] = useState(false);
+
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
-  const [selectedRequest, setSelectedRequest] = useState(null);
-  const [rejectionReason, setRejectionReason] = useState("");
-  const [actionError, setActionError] = useState("");
+  const [selectedMerchant, setSelectedMerchant] = useState(null);
 
-  const filteredRequests = useMemo(() => {
+  const fetchMerchants = async () => {
+    try {
+      setLoading(true);
+
+      const data = await getAdminMerchants();
+
+      setMerchants(data.merchants || []);
+      setError("");
+    } catch (err) {
+      setError(err.message || "Failed to load merchant verification data.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchMerchants();
+  }, []);
+
+  const filteredMerchants = useMemo(() => {
     const query = search.trim().toLowerCase();
 
-    return requests.filter((request) => {
+    return merchants.filter((merchant) => {
       const matchesSearch =
         !query ||
         [
-          request.merchant,
-          request.owner,
-          request.email,
-          request.merchantId,
-          request.id,
-          request.location,
-        ].some((value) => value.toLowerCase().includes(query));
+          merchant.name,
+          merchant._id,
+          merchant.slug,
+          merchant.city,
+          merchant.address,
+          merchant.phone,
+          merchant.gstin,
+          merchant.fssai,
+        ].some((value) =>
+          String(value || "").toLowerCase().includes(query)
+        );
+
+      const status = getKycStatus(merchant);
 
       const matchesStatus =
-        statusFilter === "All" || request.status === statusFilter;
+        statusFilter === "All" || status === statusFilter;
 
       return matchesSearch && matchesStatus;
     });
-  }, [requests, search, statusFilter]);
+  }, [merchants, search, statusFilter]);
 
-  const pendingCount = requests.filter(
-    (request) => request.status === "Pending"
+  const pendingCount = merchants.filter(
+    (merchant) => merchant.kycStatus !== "approved"
   ).length;
 
-  const verifiedCount = requests.filter(
-    (request) => request.status === "Verified"
+  const verifiedCount = merchants.filter(
+    (merchant) => merchant.kycStatus === "approved"
   ).length;
 
-  const rejectedCount = requests.filter(
-    (request) => request.status === "Rejected"
+  const activeCount = merchants.filter(
+    (merchant) => merchant.status === "active"
   ).length;
 
-  const openReview = (request) => {
-    setSelectedRequest(request);
-    setRejectionReason("");
-    setActionError("");
+  const openReview = (merchant) => {
+    setSelectedMerchant(merchant);
+    setError("");
   };
 
-  const updateRequest = (status) => {
-    if (!selectedRequest) return;
+  const approveMerchant = async () => {
+    if (!selectedMerchant?._id) return;
 
-    if (status === "Rejected" && !rejectionReason.trim()) {
-      setActionError(
-        "Please enter a reason before rejecting this request."
-      );
-      return;
+    try {
+      setActionLoading(true);
+      setError("");
+
+      await updateMerchantKyc(selectedMerchant._id, {
+        kycStatus: "approved",
+        status: "active",
+      });
+
+      await fetchMerchants();
+      setSelectedMerchant(null);
+    } catch (err) {
+      setError(err.message || "Failed to approve merchant.");
+    } finally {
+      setActionLoading(false);
     }
-
-    const updatedRequest = {
-      ...selectedRequest,
-      status,
-      note:
-        status === "Verified"
-          ? "Documents approved."
-          : rejectionReason.trim(),
-    };
-
-    setRequests((current) =>
-      current.map((request) =>
-        request.id === selectedRequest.id ? updatedRequest : request
-      )
-    );
-
-    setSelectedRequest(null);
-    setRejectionReason("");
-    setActionError("");
   };
 
   return (
     <Box sx={{ minWidth: 0, color: colors.ink }}>
+      {error && (
+        <Typography
+          role="alert"
+          sx={{ mb: 1.2, color: "#D32F2F", fontSize: 11 }}
+        >
+          {error}
+        </Typography>
+      )}
+
       {/* Summary cards */}
       <Box
         sx={{
@@ -287,8 +279,8 @@ export default function VerificationPage() {
         }}
       >
         <SummaryCard
-          label="Total requests"
-          value={requests.length}
+          label="Total merchants"
+          value={merchants.length}
           icon={DescriptionRounded}
           color="#765239"
           bg="#F4E8DC"
@@ -311,11 +303,11 @@ export default function VerificationPage() {
         />
 
         <SummaryCard
-          label="Rejected requests"
-          value={rejectedCount}
+          label="Active merchants"
+          value={activeCount}
           icon={ShieldRounded}
-          color="#B93832"
-          bg="#FCE8E6"
+          color="#42649A"
+          bg="#EAF0FA"
         />
       </Box>
 
@@ -345,7 +337,7 @@ export default function VerificationPage() {
             </Typography>
 
             <Typography sx={{ mt: 0.3, fontSize: 11, color: colors.muted }}>
-              {filteredRequests.length} of {requests.length} requests shown
+              {filteredMerchants.length} of {merchants.length} merchants shown
             </Typography>
           </Box>
 
@@ -394,7 +386,7 @@ export default function VerificationPage() {
                 fontSize: 12,
               }}
             >
-              {["All", "Pending", "Verified", "Rejected"].map((status) => (
+              {["All", "Pending", "Verified"].map((status) => (
                 <MenuItem key={status} value={status} sx={{ fontSize: 12 }}>
                   {status === "All" ? "All statuses" : status}
                 </MenuItem>
@@ -419,7 +411,7 @@ export default function VerificationPage() {
                 borderBottom: `1px solid ${colors.border}`,
               }}
             >
-              {["Merchant", "Documents", "Status", "Submitted", "Action"].map(
+              {["Merchant", "KYC documents", "Status", "Joined", "Action"].map(
                 (heading) => (
                   <Typography
                     key={heading}
@@ -437,7 +429,13 @@ export default function VerificationPage() {
               )}
             </Box>
 
-            {filteredRequests.length === 0 ? (
+            {loading ? (
+              <Box sx={{ py: 7, textAlign: "center" }}>
+                <Typography sx={{ fontSize: 12, color: colors.muted }}>
+                  Loading merchant records...
+                </Typography>
+              </Box>
+            ) : filteredMerchants.length === 0 ? (
               <Box sx={{ py: 7, textAlign: "center" }}>
                 <DescriptionRounded
                   sx={{ fontSize: 30, color: "#B7A594" }}
@@ -452,112 +450,118 @@ export default function VerificationPage() {
                 </Typography>
               </Box>
             ) : (
-              filteredRequests.map((request, index) => (
-                <Box
-                  key={request.id}
-                  sx={{
-                    display: "grid",
-                    gridTemplateColumns:
-                      "minmax(220px, 1.6fr) minmax(180px, 1.2fr) 115px 115px 95px",
-                    alignItems: "center",
-                    gap: 1,
-                    px: 2,
-                    py: 1.5,
-                    borderBottom:
-                      index === filteredRequests.length - 1
-                        ? 0
-                        : "1px solid #F0E7DE",
-                    "&:hover": { bgcolor: "#FCFAF7" },
-                  }}
-                >
+              filteredMerchants.map((merchant, index) => {
+                const documents = getKycDocuments(merchant);
+
+                return (
                   <Box
+                    key={merchant._id}
                     sx={{
-                      display: "flex",
+                      display: "grid",
+                      gridTemplateColumns:
+                        "minmax(220px, 1.6fr) minmax(180px, 1.2fr) 115px 115px 95px",
                       alignItems: "center",
                       gap: 1,
-                      minWidth: 0,
+                      px: 2,
+                      py: 1.5,
+                      borderBottom:
+                        index === filteredMerchants.length - 1
+                          ? 0
+                          : "1px solid #F0E7DE",
+                      "&:hover": { bgcolor: "#FCFAF7" },
                     }}
                   >
-                    <Avatar
+                    <Box
                       sx={{
-                        width: 36,
-                        height: 36,
-                        bgcolor: "#F4E8DC",
-                        color: "#765239",
-                        fontSize: 12,
-                        fontWeight: 800,
+                        display: "flex",
+                        alignItems: "center",
+                        gap: 1,
+                        minWidth: 0,
                       }}
                     >
-                      {request.merchant
-                        .split(" ")
-                        .slice(0, 2)
-                        .map((part) => part[0])
-                        .join("")}
-                    </Avatar>
+                      <Avatar
+                        sx={{
+                          width: 36,
+                          height: 36,
+                          bgcolor: "#F4E8DC",
+                          color: "#765239",
+                          fontSize: 12,
+                          fontWeight: 800,
+                        }}
+                      >
+                        {(merchant.name || "M")
+                          .split(" ")
+                          .slice(0, 2)
+                          .map((part) => part[0])
+                          .join("")}
+                      </Avatar>
+
+                      <Box sx={{ minWidth: 0 }}>
+                        <Typography
+                          sx={{
+                            fontSize: 12,
+                            fontWeight: 750,
+                            overflow: "hidden",
+                            textOverflow: "ellipsis",
+                            whiteSpace: "nowrap",
+                          }}
+                        >
+                          {merchant.name || "Unnamed merchant"}
+                        </Typography>
+
+                        <Typography
+                          sx={{ mt: 0.25, fontSize: 10.5, color: colors.muted }}
+                        >
+                          {merchant.city || "—"} · {merchant._id}
+                        </Typography>
+                      </Box>
+                    </Box>
 
                     <Box sx={{ minWidth: 0 }}>
+                      <Typography sx={{ fontSize: 11, fontWeight: 650 }}>
+                        {documents.length} documents
+                      </Typography>
+
                       <Typography
                         sx={{
-                          fontSize: 12,
-                          fontWeight: 750,
+                          mt: 0.3,
+                          fontSize: 10,
+                          color: colors.muted,
                           overflow: "hidden",
                           textOverflow: "ellipsis",
                           whiteSpace: "nowrap",
                         }}
                       >
-                        {request.merchant}
-                      </Typography>
-
-                      <Typography
-                        sx={{ mt: 0.25, fontSize: 10.5, color: colors.muted }}
-                      >
-                        {request.owner} · {request.merchantId}
+                        {documents.length > 0
+                          ? documents.join(", ")
+                          : "No document metadata"}
                       </Typography>
                     </Box>
-                  </Box>
 
-                  <Box sx={{ minWidth: 0 }}>
-                    <Typography sx={{ fontSize: 11, fontWeight: 650 }}>
-                      {request.documents.length} documents
+                    <StatusChip status={getKycStatus(merchant)} />
+
+                    <Typography sx={{ fontSize: 10.5, color: colors.muted }}>
+                      {formatDate(merchant.createdAt)}
                     </Typography>
 
-                    <Typography
+                    <Button
+                      size="small"
+                      startIcon={<VisibilityRounded sx={{ fontSize: 16 }} />}
+                      onClick={() => openReview(merchant)}
                       sx={{
-                        mt: 0.3,
-                        fontSize: 10,
-                        color: colors.muted,
-                        overflow: "hidden",
-                        textOverflow: "ellipsis",
-                        whiteSpace: "nowrap",
+                        minWidth: 0,
+                        justifyContent: "flex-start",
+                        color: "#765239",
+                        fontSize: 11,
+                        fontWeight: 750,
+                        textTransform: "none",
                       }}
                     >
-                      {request.documents.join(", ")}
-                    </Typography>
+                      Review
+                    </Button>
                   </Box>
-
-                  <StatusChip status={request.status} />
-
-                  <Typography sx={{ fontSize: 10.5, color: colors.muted }}>
-                    {request.submitted}
-                  </Typography>
-
-                  <Button
-                    size="small"
-                    startIcon={<VisibilityRounded sx={{ fontSize: 16 }} />}
-                    onClick={() => openReview(request)}
-                    sx={{
-                      minWidth: 0,
-                      justifyContent: "flex-start",
-                      color: "#765239",
-                      fontSize: 11,
-                      fontWeight: 750,
-                      textTransform: "none",
-                    }}
-                  >
-                    Review
-                  </Button>
-                </Box>
-              ))
+                );
+              })
             )}
           </Box>
         </Box>
@@ -574,19 +578,19 @@ export default function VerificationPage() {
           }}
         >
           <Typography sx={{ fontSize: 10.5, color: colors.muted }}>
-            Demo data · Frontend preview only
+            Live data · Admin API
           </Typography>
 
           <Typography sx={{ fontSize: 10.5, color: colors.muted }}>
-            Showing {filteredRequests.length} records
+            Showing {filteredMerchants.length} records
           </Typography>
         </Box>
       </Paper>
 
       {/* Review dialog */}
       <Dialog
-        open={Boolean(selectedRequest)}
-        onClose={() => setSelectedRequest(null)}
+        open={Boolean(selectedMerchant)}
+        onClose={() => !actionLoading && setSelectedMerchant(null)}
         fullWidth
         maxWidth="sm"
         PaperProps={{
@@ -596,7 +600,7 @@ export default function VerificationPage() {
           },
         }}
       >
-        {selectedRequest && (
+        {selectedMerchant && (
           <>
             <DialogTitle
               sx={{
@@ -613,13 +617,15 @@ export default function VerificationPage() {
 
               <Box sx={{ flex: 1 }} />
 
-              <IconButton
+              <Button
                 size="small"
-                onClick={() => setSelectedRequest(null)}
+                disabled={actionLoading}
+                onClick={() => setSelectedMerchant(null)}
+                sx={{ minWidth: 0, color: colors.muted }}
                 aria-label="Close"
               >
                 <CloseRounded />
-              </IconButton>
+              </Button>
             </DialogTitle>
 
             <DialogContent dividers sx={{ p: 2.5 }}>
@@ -640,174 +646,114 @@ export default function VerificationPage() {
                     fontWeight: 800,
                   }}
                 >
-                  {selectedRequest.merchant.slice(0, 1)}
+                  {(selectedMerchant.name || "M").slice(0, 1)}
                 </Avatar>
 
                 <Box sx={{ minWidth: 0 }}>
                   <Typography sx={{ fontSize: 16, fontWeight: 800 }}>
-                    {selectedRequest.merchant}
+                    {selectedMerchant.name}
                   </Typography>
 
                   <Typography sx={{ fontSize: 11, color: colors.muted }}>
-                    {selectedRequest.merchantId} · {selectedRequest.id}
+                    {selectedMerchant._id}
                   </Typography>
                 </Box>
 
                 <Box sx={{ flex: 1 }} />
 
-                <StatusChip status={selectedRequest.status} />
+                <StatusChip status={getKycStatus(selectedMerchant)} />
               </Box>
 
-              <DetailRow label="Owner" value={selectedRequest.owner} />
-              <DetailRow label="Email" value={selectedRequest.email} />
-              <DetailRow label="Phone" value={selectedRequest.phone} />
-              <DetailRow label="Category" value={selectedRequest.category} />
-              <DetailRow label="Location" value={selectedRequest.location} />
-              <DetailRow label="Submitted" value={selectedRequest.submitted} />
+              <DetailRow label="Merchant ID" value={selectedMerchant._id} />
+              <DetailRow label="City" value={selectedMerchant.city} />
+              <DetailRow label="Address" value={selectedMerchant.address} />
+              <DetailRow label="Phone" value={selectedMerchant.phone} />
+              <DetailRow label="Store slug" value={selectedMerchant.slug} />
+              <DetailRow label="GSTIN" value={selectedMerchant.gstin} />
+              <DetailRow label="FSSAI" value={selectedMerchant.fssai} />
+              <DetailRow label="Merchant status" value={formatLabel(selectedMerchant.status)} />
+              <DetailRow label="KYC status" value={formatLabel(selectedMerchant.kycStatus)} />
+              <DetailRow label="Submitted" value={formatDate(selectedMerchant.createdAt)} />
 
               <Typography
                 sx={{ mt: 2.2, mb: 1, fontSize: 13, fontWeight: 800 }}
               >
-                Submitted documents
+                KYC document metadata
               </Typography>
 
               <Box sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
-                {selectedRequest.documents.map((document) => (
-                  <Paper
-                    key={document}
-                    elevation={0}
-                    sx={{
-                      p: 1.2,
-                      display: "flex",
-                      alignItems: "center",
-                      gap: 1,
-                      border: `1px solid ${colors.border}`,
-                      borderRadius: "9px",
-                    }}
-                  >
-                    <DescriptionRounded
-                      sx={{ color: "#765239", fontSize: 20 }}
-                    />
-
-                    <Typography sx={{ flex: 1, fontSize: 12, fontWeight: 600 }}>
-                      {document}
-                    </Typography>
-
-                    <Chip
-                      size="small"
-                      label="Listed"
+                {getKycDocuments(selectedMerchant).length > 0 ? (
+                  getKycDocuments(selectedMerchant).map((document) => (
+                    <Paper
+                      key={document}
+                      elevation={0}
                       sx={{
-                        height: 22,
-                        fontSize: 10,
-                        bgcolor: "#F2EEE8",
-                        color: "#786B5C",
+                        p: 1.2,
+                        display: "flex",
+                        alignItems: "center",
+                        gap: 1,
+                        border: `1px solid ${colors.border}`,
+                        borderRadius: "9px",
                       }}
-                    />
-                  </Paper>
-                ))}
+                    >
+                      <DescriptionRounded
+                        sx={{ color: "#765239", fontSize: 20 }}
+                      />
+
+                      <Typography sx={{ flex: 1, fontSize: 12, fontWeight: 600 }}>
+                        {document}
+                      </Typography>
+
+                      <Chip
+                        size="small"
+                        label="Available"
+                        sx={{
+                          height: 22,
+                          fontSize: 10,
+                          bgcolor: "#E4F4EC",
+                          color: "#18794E",
+                        }}
+                      />
+                    </Paper>
+                  ))
+                ) : (
+                  <Typography sx={{ fontSize: 11, color: colors.muted }}>
+                    No KYC document metadata is available for this merchant.
+                  </Typography>
+                )}
               </Box>
 
               <Typography sx={{ mt: 1, fontSize: 10.5, color: colors.muted }}>
-                Demo document entries only. Actual files are not attached.
+                Document metadata only. The current API does not provide document file previews here.
               </Typography>
 
-              {selectedRequest.status === "Rejected" && (
-                <Paper
-                  elevation={0}
+              {selectedMerchant.kycStatus !== "approved" ? (
+                <Box
                   sx={{
+                    display: "flex",
+                    justifyContent: "flex-end",
                     mt: 2,
-                    p: 1.5,
-                    borderRadius: "9px",
-                    bgcolor: "#FCE8E6",
                   }}
                 >
-                  <Typography
-                    sx={{ fontSize: 11, fontWeight: 800, color: "#B93832" }}
-                  >
-                    Rejection reason
-                  </Typography>
-
-                  <Typography sx={{ mt: 0.5, fontSize: 12, color: "#7E2925" }}>
-                    {selectedRequest.note || "No reason supplied."}
-                  </Typography>
-                </Paper>
-              )}
-
-              {selectedRequest.status === "Pending" && (
-                <>
-                  <TextField
-                    fullWidth
-                    multiline
-                    minRows={2}
-                    value={rejectionReason}
-                    onChange={(event) => {
-                      setRejectionReason(event.target.value);
-                      setActionError("");
-                    }}
-                    placeholder="Reason for rejection (required only when rejecting)"
+                  <Button
+                    variant="contained"
+                    startIcon={<CheckCircleRounded />}
+                    onClick={approveMerchant}
+                    disabled={actionLoading}
                     sx={{
-                      mt: 2,
-                      "& .MuiOutlinedInput-root": {
-                        borderRadius: "9px",
-                        fontSize: 12,
-                      },
-                    }}
-                  />
-
-                  {actionError && (
-                    <Typography
-                      role="alert"
-                      sx={{ mt: 0.8, color: "#B93832", fontSize: 11 }}
-                    >
-                      {actionError}
-                    </Typography>
-                  )}
-
-                  <Box
-                    sx={{
-                      display: "flex",
-                      justifyContent: "flex-end",
-                      flexWrap: "wrap",
-                      gap: 1,
-                      mt: 2,
+                      bgcolor: "#18794E",
+                      borderRadius: "9px",
+                      fontSize: 12,
+                      textTransform: "none",
+                      "&:hover": { bgcolor: "#12633F" },
                     }}
                   >
-                    <Button
-                      variant="outlined"
-                      onClick={() => updateRequest("Rejected")}
-                      sx={{
-                        borderColor: "#E6B8B4",
-                        color: "#B93832",
-                        borderRadius: "9px",
-                        fontSize: 12,
-                        textTransform: "none",
-                      }}
-                    >
-                      Reject request
-                    </Button>
-
-                    <Button
-                      variant="contained"
-                      startIcon={<CheckCircleRounded />}
-                      onClick={() => updateRequest("Verified")}
-                      sx={{
-                        bgcolor: "#18794E",
-                        borderRadius: "9px",
-                        fontSize: 12,
-                        textTransform: "none",
-                        "&:hover": { bgcolor: "#12633F" },
-                      }}
-                    >
-                      Approve merchant
-                    </Button>
-                  </Box>
-                </>
-              )}
-
-              {selectedRequest.status !== "Pending" && (
+                    {actionLoading ? "Approving..." : "Approve merchant"}
+                  </Button>
+                </Box>
+              ) : (
                 <Typography sx={{ mt: 2, fontSize: 10.5, color: colors.muted }}>
-                  This request has already been reviewed. Demo actions are stored
-                  only in this page's local state.
+                  This merchant's KYC has already been approved.
                 </Typography>
               )}
             </DialogContent>
@@ -816,4 +762,10 @@ export default function VerificationPage() {
       </Dialog>
     </Box>
   );
+}
+
+function formatLabel(value) {
+  if (!value) return "—";
+
+  return value.charAt(0).toUpperCase() + value.slice(1);
 }

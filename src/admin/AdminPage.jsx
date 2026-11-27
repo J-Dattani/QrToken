@@ -1,3 +1,4 @@
+
 import { useState, useEffect } from "react";
 import { useSearchParams } from "react-router-dom";
 import { getAdminOverview } from "./api/overviewApi";
@@ -18,10 +19,9 @@ import {
 import {
   Box,
   Button,
-  // Chip,
-  Divider,
   IconButton,
   Paper,
+  Divider,
   Typography,
 } from "@mui/material";
 
@@ -52,45 +52,6 @@ const sectionDescriptions = {
   Compliance: "Review merchant KYC, GSTIN and FSSAI compliance.",
   Settings: "Configure platform preferences and administration.",
 };
-
-// --------------------------------------------------
-// OVERVIEW METRICS
-// --------------------------------------------------
-
-const metrics = [
-  {
-    label: "Total Merchants",
-    value: "—",
-    note: "Awaiting API integration",
-    icon: StorefrontRounded,
-    color: "#765239",
-    bg: "#F4E8DC",
-  },
-  {
-    label: "Platform Revenue",
-    value: "—",
-    note: "Awaiting API integration",
-    icon: CurrencyRupeeRounded,
-    color: "#B17A0B",
-    bg: "#FFF1D4",
-  },
-  {
-    label: "Pending Verification",
-    value: "—",
-    note: "Awaiting API integration",
-    icon: VerifiedUserRounded,
-    color: "#C66B22",
-    bg: "#FCEBDD",
-  },
-  {
-    label: "Platform Growth",
-    value: "—",
-    note: "Awaiting API integration",
-    icon: TrendingUpRounded,
-    color: "#27805E",
-    bg: "#E2F3EA",
-  },
-];
 
 // --------------------------------------------------
 // QUICK ACTIONS
@@ -128,10 +89,6 @@ const quickActions = [
     icon: VerifiedUserRounded,
   },
 ];
-
-// --------------------------------------------------
-// EMPTY TABLE CONFIGURATION
-// --------------------------------------------------
 
 // --------------------------------------------------
 // METRIC CARD
@@ -227,7 +184,7 @@ function MetricCard({ metric }) {
 // EMPTY TABLE
 // --------------------------------------------------
 
-function EmptyTable({ columns, section }) {
+function EmptyTable({ columns }) {
   return (
     <Box sx={{ overflowX: "auto" }}>
       <Box sx={{ minWidth: 0 }}>
@@ -281,7 +238,7 @@ function EmptyTable({ columns, section }) {
           />
 
           <Typography sx={{ fontSize: 12, fontWeight: 700 }}>
-            No {section.toLowerCase()} data available yet
+            No platform activity data available
           </Typography>
 
           <Typography
@@ -290,7 +247,7 @@ function EmptyTable({ columns, section }) {
               color: "#927E6C",
             }}
           >
-            Records will appear when the relevant API is connected.
+            Development in progress — awaiting backend API integration.
           </Typography>
         </Box>
       </Box>
@@ -303,6 +260,80 @@ function EmptyTable({ columns, section }) {
 // --------------------------------------------------
 
 function OverviewPage({ setActiveSection }) {
+  const [overview, setOverview] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let isMounted = true;
+
+    const fetchOverview = async () => {
+      try {
+        setLoading(true);
+        setError("");
+
+        const response = await getAdminOverview();
+
+        if (isMounted) {
+          setOverview(response);
+        }
+      } catch (err) {
+        if (isMounted) {
+          setError(err.message || "Failed to load overview.");
+        }
+      } finally {
+        if (isMounted) {
+          setLoading(false);
+        }
+      }
+    };
+
+    fetchOverview();
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  // Only fields confirmed by GET /admin/overview
+  const metrics = [
+    {
+      label: "Total Merchants",
+      value: overview?.totalMerchants ?? "—",
+      note: "Registered merchants",
+      icon: StorefrontRounded,
+      color: "#765239",
+      bg: "#F4E8DC",
+    },
+    {
+      label: "Total GMV",
+      value:
+        overview?.totalGmv != null
+          ? `₹${Number(overview.totalGmv).toLocaleString("en-IN")}`
+          : "—",
+      note: "Gross merchandise value",
+      icon: CurrencyRupeeRounded,
+      color: "#B17A0B",
+      bg: "#FFF1D4",
+    },
+    {
+      label: "Pending Verification",
+      value: overview?.pendingKyc ?? "—",
+      note: "Pending KYC requests",
+      icon: VerifiedUserRounded,
+      color: "#C66B22",
+      bg: "#FCEBDD",
+    },
+    {
+      label: "Active Merchants",
+      value: overview?.activeMerchants ?? "—",
+      note: "Active platform merchants",
+      icon: TrendingUpRounded,
+      color: "#27805E",
+      bg: "#E2F3EA",
+    },
+  ];
+
   return (
     <Box sx={{ minWidth: 0 }}>
       {/* Metrics */}
@@ -321,6 +352,30 @@ function OverviewPage({ setActiveSection }) {
           <MetricCard key={metric.label} metric={metric} />
         ))}
       </Box>
+
+      {error && (
+        <Typography
+          sx={{
+            mb: 1.2,
+            fontSize: 10.5,
+            color: "#B93832",
+          }}
+        >
+          {error}
+        </Typography>
+      )}
+
+      {loading && (
+        <Typography
+          sx={{
+            mb: 1.2,
+            fontSize: 10.5,
+            color: "#927E6C",
+          }}
+        >
+          Loading overview...
+        </Typography>
+      )}
 
       {/* Dashboard content */}
       <Box
@@ -405,7 +460,6 @@ function OverviewPage({ setActiveSection }) {
 
           <EmptyTable
             columns={["Merchant", "Activity", "Status", "Time"]}
-            section="platform activity"
           />
         </Paper>
 
@@ -503,75 +557,6 @@ function OverviewPage({ setActiveSection }) {
 
                   {label}
                 </Button>
-              ))}
-            </Box>
-          </Paper>
-
-          {/* Platform insights */}
-          <Paper
-            elevation={0}
-            sx={{
-              p: 1.4,
-              border: "1px solid #E5D8C8",
-              borderRadius: "12px",
-              bgcolor: "#FFFFFF",
-            }}
-          >
-            <Typography sx={{ fontSize: 13, fontWeight: 700 }}>
-              Platform insights
-            </Typography>
-
-            <Typography
-              sx={{
-                mt: 0.3,
-                fontSize: 10.5,
-                color: "#927E6C",
-              }}
-            >
-              Available after analytics integration.
-            </Typography>
-
-            <Box
-              sx={{
-                mt: 1,
-                display: "grid",
-                gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
-                gap: 0.8,
-              }}
-            >
-              {[
-                "New merchants",
-                "Total orders",
-                "Revenue",
-                "Active merchants",
-              ].map((label) => (
-                <Box
-                  key={label}
-                  sx={{
-                    p: 0.9,
-                    bgcolor: "#F8F4EF",
-                    borderRadius: "8px",
-                  }}
-                >
-                  <Typography
-                    sx={{
-                      fontSize: 10,
-                      color: "#806D5C",
-                    }}
-                  >
-                    {label}
-                  </Typography>
-
-                  <Typography
-                    sx={{
-                      mt: 0.2,
-                      fontSize: 17,
-                      fontWeight: 700,
-                    }}
-                  >
-                    —
-                  </Typography>
-                </Box>
               ))}
             </Box>
           </Paper>
