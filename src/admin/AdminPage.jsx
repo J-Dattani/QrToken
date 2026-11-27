@@ -1,5 +1,6 @@
-
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { useSearchParams } from "react-router-dom";
+import { getAdminOverview } from "./api/overviewApi";
 
 import {
   AccessTimeRounded,
@@ -585,7 +586,23 @@ function OverviewPage({ setActiveSection }) {
 // --------------------------------------------------
 
 export default function AdminPage() {
-  const [activeSection, setActiveSection] = useState("Overview");
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  const requestedSection = searchParams.get("section");
+
+  const activeSection =
+    Object.keys(sectionDescriptions).find(
+      (section) =>
+        section.toLowerCase() === requestedSection?.toLowerCase()
+    ) || "Overview";
+
+  const setActiveSection = (section) => {
+    if (section === "Overview") {
+      setSearchParams({});
+    } else {
+      setSearchParams({ section: section.toLowerCase() });
+    }
+  };
 
   const isOverview = activeSection === "Overview";
   const title = isOverview ? "Platform Overview" : activeSection;

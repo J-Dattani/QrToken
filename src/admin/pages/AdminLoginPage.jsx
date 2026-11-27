@@ -11,7 +11,7 @@ import {
 } from "@mui/icons-material";
 
 import {
-//   Alert,
+  Alert,
   Box,
   Button,
   IconButton,
@@ -20,6 +20,8 @@ import {
   TextField,
   Typography,
 } from "@mui/material";
+
+import { adminApiRequest } from "../api/adminApi";
 
 const COLORS = {
   background: "#F7F3ED",
@@ -57,13 +59,46 @@ export default function AdminLoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
+    setError("");
 
-    // Temporary frontend-only login.
-    // Real authentication will be connected through the Admin API later.
-    navigate("/admin");
+    if (!email.trim() || !password) {
+      setError("Please enter your admin email and password.");
+      return;
+    }
+
+    try {
+      setLoading(true);
+
+      const data = await adminApiRequest("/auth/login", {
+        method: "POST",
+        body: JSON.stringify({
+          email: email.trim(),
+          password,
+        }),
+      });
+
+      if (!data?.token || !data?.user) {
+        throw new Error("Invalid login response from server.");
+      }
+
+      if (data.user.role !== "superadmin") {
+        throw new Error("Access denied. Super Admin account required.");
+      }
+
+      localStorage.setItem("adminToken", data.token);
+      localStorage.setItem("adminUser", JSON.stringify(data.user));
+
+      navigate("/admin", { replace: true });
+    } catch (err) {
+      setError(err.message || "Login failed. Please try again.");
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -82,7 +117,6 @@ export default function AdminLoginPage() {
         fontFamily: '"Roboto", "Helvetica", "Arial", sans-serif',
       }}
     >
-      {/* Background details */}
       <Box
         sx={{
           position: "absolute",
@@ -221,6 +255,12 @@ export default function AdminLoginPage() {
 
         {/* Login form */}
         <Box component="form" onSubmit={handleSubmit}>
+          {error && (
+            <Alert severity="error" sx={{ mb: 2, fontSize: 12 }}>
+              {error}
+            </Alert>
+          )}
+
           <Box sx={{ mb: 2 }}>
             <Typography
               sx={{
@@ -238,8 +278,13 @@ export default function AdminLoginPage() {
               type="email"
               placeholder="admin@qrtoken.in"
               value={email}
-              onChange={(event) => setEmail(event.target.value)}
+              onChange={(event) => {
+                setEmail(event.target.value);
+                setError("");
+              }}
               autoComplete="username"
+              required
+              disabled={loading}
               sx={fieldStyles}
             />
           </Box>
@@ -261,8 +306,13 @@ export default function AdminLoginPage() {
               type={showPassword ? "text" : "password"}
               placeholder="Enter your password"
               value={password}
-              onChange={(event) => setPassword(event.target.value)}
+              onChange={(event) => {
+                setPassword(event.target.value);
+                setError("");
+              }}
               autoComplete="current-password"
+              required
+              disabled={loading}
               sx={fieldStyles}
               InputProps={{
                 endAdornment: (
@@ -294,6 +344,7 @@ export default function AdminLoginPage() {
             type="submit"
             fullWidth
             variant="contained"
+            disabled={loading}
             endIcon={<ArrowForwardRounded sx={{ fontSize: 18 }} />}
             sx={{
               minHeight: 47,
@@ -308,9 +359,13 @@ export default function AdminLoginPage() {
                 bgcolor: "#3A3027",
                 boxShadow: "0 7px 18px rgba(32,30,26,0.19)",
               },
+              "&.Mui-disabled": {
+                bgcolor: "#81786F",
+                color: "#FFFFFF",
+              },
             }}
           >
-            Sign in to console
+            {loading ? "Signing in..." : "Sign in to console"}
           </Button>
         </Box>
 
@@ -344,7 +399,7 @@ export default function AdminLoginPage() {
                 color: COLORS.ink,
               }}
             >
-              Administrator workspace
+              Secure administrator access
             </Typography>
 
             <Typography
@@ -355,8 +410,8 @@ export default function AdminLoginPage() {
                 color: COLORS.muted,
               }}
             >
-              Temporary frontend access. Secure authentication will be
-              enabled when the Admin API is integrated.
+              Authentication is verified by the QRToken server.
+              Only authorized Super Admin accounts can access this console.
             </Typography>
           </Box>
         </Box>

@@ -1,25 +1,17 @@
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
-import {
-  CloudDoneRounded,
-  StorageRounded,
-  SaveRounded,
-  SettingsEthernetRounded,
-  SecurityRounded,
-  SpeedRounded,
-  SyncRounded,
-} from "@mui/icons-material";
 import {
   Alert,
   Box,
-  Button,
+  CircularProgress,
   Paper,
-  Snackbar,
   Switch,
   TextField,
   Typography,
 } from "@mui/material";
+
+import { getAdminSettings } from "../../api/settingsApi";
 
 const COLORS = {
   paper: "#FFFFFF",
@@ -32,50 +24,21 @@ const COLORS = {
   green: "#087F70",
 };
 
-const initialSettings = {
-  transactionFee: "0",
-  freeOrderCap: "100",
-  starterOrderCap: "500",
-  growthOrderCap: "2000",
-  orderReadySla: "8",
-  cashCollectSla: "15",
-  supportEmail: "support@qrtoken.in",
-  maintenanceMode: false,
-  broadcast: "",
-};
-
-const infrastructure = [
-  {
-    label: "RAZORPAY ENV",
-    value: "Connected",
-    icon: CloudDoneRounded,
-  },
-  {
-    label: "DATABASE",
-    value: "MongoDB Atlas",
-icon: StorageRounded,
-  },
-  {
-    label: "REAL-TIME",
-    value: "Socket.IO Active",
-    icon: SyncRounded,
-  },
-  {
-    label: "SYSTEM SLA",
-    value: "99.99% uptime target",
-    icon: SpeedRounded,
-  },
-  {
-    label: "AUTH",
-    value: "JWT RS256",
-    icon: SecurityRounded,
-  },
-  {
-    label: "QR ENGINE",
-    value: "qrcode package",
-    icon: SettingsEthernetRounded,
-  },
-];
+function mapApiSettings(data) {
+  return {
+    transactionFee: String(data.platformFeePercent ?? 0),
+    freeOrderCap: String(data.orderCapFree ?? 0),
+    starterOrderCap: String(data.orderCapStarter ?? 0),
+    growthOrderCap: String(data.orderCapGrowth ?? 0),
+    gstRate: String(data.gstRatePercent ?? 0),
+    cgst: String(data.cgstPercent ?? 0),
+    sgst: String(data.sgstPercent ?? 0),
+    orderReadySla: String(data.slaReadyMinutes ?? 0),
+    cashCollectSla: String(data.slaCollectMinutes ?? 0),
+    supportEmail: data.supportEmail ?? "",
+    maintenanceMode: Boolean(data.maintenanceMode),
+  };
+}
 
 function SettingsField({
   label,
@@ -83,7 +46,6 @@ function SettingsField({
   onChange,
   helperText,
   type = "text",
-  placeholder,
 }) {
   return (
     <Box sx={{ mb: 2.8 }}>
@@ -103,7 +65,6 @@ function SettingsField({
         size="small"
         type={type}
         value={value}
-        placeholder={placeholder}
         onChange={(event) => onChange(event.target.value)}
         slotProps={{
           htmlInput: {
@@ -174,10 +135,44 @@ function SettingsCard({ title, children }) {
 }
 
 export default function SettingsPage() {
-  const [settings, setSettings] = useState(initialSettings);
-  const [savedSettings, setSavedSettings] = useState(initialSettings);
-  const [lastSaved, setLastSaved] = useState(null);
-  const [notification, setNotification] = useState(false);
+  const [settings, setSettings] = useState(null);
+  const [savedSettings, setSavedSettings] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let isMounted = true;
+
+    async function fetchSettings() {
+      try {
+        setLoading(true);
+        setError("");
+
+        const response = await getAdminSettings();
+
+        if (!isMounted) return;
+
+        const mappedSettings = mapApiSettings(response);
+
+        setSettings(mappedSettings);
+        setSavedSettings(mappedSettings);
+      } catch (err) {
+        if (isMounted) {
+          setError(err.message || "Failed to load platform settings.");
+        }
+      } finally {
+        if (isMounted) {
+          setLoading(false);
+        }
+      }
+    }
+
+    fetchSettings();
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   const updateSetting = (key, value) => {
     setSettings((previous) => ({
@@ -187,15 +182,39 @@ export default function SettingsPage() {
   };
 
   const hasChanges =
+    settings &&
+    savedSettings &&
     JSON.stringify(settings) !== JSON.stringify(savedSettings);
 
-  const handleSave = () => {
-    // Frontend preview only. Connect this to the settings API
-    // before treating changes as permanently saved.
-    setSavedSettings({ ...settings });
-    setLastSaved(new Date().toLocaleString("en-IN"));
-    setNotification(true);
-  };
+  if (loading) {
+    return (
+      <Box
+        sx={{
+          minHeight: 300,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          flexDirection: "column",
+          gap: 1.5,
+        }}
+      >
+        <CircularProgress size={28} sx={{ color: COLORS.brown }} />
+        <Typography sx={{ fontSize: 12, color: COLORS.muted }}>
+          Loading platform settings...
+        </Typography>
+      </Box>
+    );
+  }
+
+  if (error) {
+    return (
+      <Box sx={{ width: "100%" }}>
+        <Alert severity="error">{error}</Alert>
+      </Box>
+    );
+  }
+
+  if (!settings) return null;
 
   return (
     <Box
@@ -205,69 +224,29 @@ export default function SettingsPage() {
         color: COLORS.text,
       }}
     >
-      {/* Page heading and save action */}
-      <Box
-        sx={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: { xs: "flex-start", sm: "center" },
-          flexWrap: "wrap",
-          gap: 1.5,
-          mb: 2.5,
-        }}
-      >
-        <Box>
-          <Typography
-            sx={{
-              fontSize: { xs: 19, md: 22 },
-              fontWeight: 800,
-              color: COLORS.text,
-              letterSpacing: "-0.5px",
-            }}
-          >
-            Platform Settings
-          </Typography>
-
-          <Typography
-            sx={{
-              mt: 0.4,
-              fontSize: 12,
-              color: COLORS.muted,
-            }}
-          >
-            Global configuration for QRToken.in
-          </Typography>
-        </Box>
-
-        <Button
-          variant="contained"
-          onClick={handleSave}
-          disabled={!hasChanges}
-          startIcon={<SaveRounded sx={{ fontSize: 17 }} />}
+      <Box sx={{ mb: 2.5 }}>
+        <Typography
           sx={{
-            minHeight: 39,
-            px: 2,
-            borderRadius: "10px",
-            bgcolor: "#211D19",
-            color: "#FFFFFF",
-            fontSize: 11.5,
-            fontWeight: 700,
-            textTransform: "none",
-            boxShadow: "0 3px 8px #00000012",
-            "&:hover": {
-              bgcolor: "#3B3027",
-            },
-            "&.Mui-disabled": {
-              bgcolor: "#A69B90",
-              color: "#FFFFFF",
-            },
+            fontSize: { xs: 19, md: 22 },
+            fontWeight: 800,
+            color: COLORS.text,
+            letterSpacing: "-0.5px",
           }}
         >
-          Save Changes
-        </Button>
+          Platform Settings
+        </Typography>
+
+        <Typography
+          sx={{
+            mt: 0.4,
+            fontSize: 12,
+            color: COLORS.muted,
+          }}
+        >
+          Global configuration for QRToken.in
+        </Typography>
       </Box>
 
-      {/* Billing and SLA sections */}
       <Box
         sx={{
           display: "grid",
@@ -279,78 +258,84 @@ export default function SettingsPage() {
           alignItems: "stretch",
         }}
       >
-        {/* Billing and plan caps */}
         <SettingsCard title="Billing & Plan Caps">
           <SettingsField
-            label="Platform Transaction Fee (Digital %)"
+            label="Platform Transaction Fee (%)"
             type="number"
             value={settings.transactionFee}
-            onChange={(value) =>
-              updateSetting("transactionFee", value)
-            }
-            helperText="0 = subscription-only model (current). Applied on digital payments."
+            onChange={(value) => updateSetting("transactionFee", value)}
+            helperText="Platform fee percentage configured on the server."
           />
 
           <SettingsField
             label="Free Plan — Monthly Order Cap"
             type="number"
             value={settings.freeOrderCap}
-            onChange={(value) =>
-              updateSetting("freeOrderCap", value)
-            }
+            onChange={(value) => updateSetting("freeOrderCap", value)}
           />
 
           <SettingsField
             label="Starter Plan — Monthly Order Cap"
             type="number"
             value={settings.starterOrderCap}
-            onChange={(value) =>
-              updateSetting("starterOrderCap", value)
-            }
+            onChange={(value) => updateSetting("starterOrderCap", value)}
           />
 
           <SettingsField
             label="Growth Plan — Monthly Order Cap"
             type="number"
             value={settings.growthOrderCap}
-            onChange={(value) =>
-              updateSetting("growthOrderCap", value)
-            }
+            onChange={(value) => updateSetting("growthOrderCap", value)}
           />
         </SettingsCard>
 
-        {/* SLA and operations */}
+        <SettingsCard title="GST Configuration">
+          <SettingsField
+            label="GST Rate (%)"
+            type="number"
+            value={settings.gstRate}
+            onChange={(value) => updateSetting("gstRate", value)}
+          />
+
+          <SettingsField
+            label="CGST (%)"
+            type="number"
+            value={settings.cgst}
+            onChange={(value) => updateSetting("cgst", value)}
+          />
+
+          <SettingsField
+            label="SGST (%)"
+            type="number"
+            value={settings.sgst}
+            onChange={(value) => updateSetting("sgst", value)}
+          />
+        </SettingsCard>
+
         <SettingsCard title="SLA & Operations">
           <SettingsField
             label="Order Ready SLA (minutes)"
             type="number"
             value={settings.orderReadySla}
-            onChange={(value) =>
-              updateSetting("orderReadySla", value)
-            }
-            helperText="Target time from order received → marked Ready."
+            onChange={(value) => updateSetting("orderReadySla", value)}
+            helperText="Target time from order received to marked Ready."
           />
 
           <SettingsField
             label="Cash Collect SLA (minutes)"
             type="number"
             value={settings.cashCollectSla}
-            onChange={(value) =>
-              updateSetting("cashCollectSla", value)
-            }
+            onChange={(value) => updateSetting("cashCollectSla", value)}
           />
 
           <SettingsField
             label="Support Email"
             type="email"
             value={settings.supportEmail}
-            onChange={(value) =>
-              updateSetting("supportEmail", value)
-            }
+            onChange={(value) => updateSetting("supportEmail", value)}
           />
 
-          {/* Maintenance mode */}
-          <Box sx={{ mb: 2.5 }}>
+          <Box sx={{ mb: 1 }}>
             <Typography
               sx={{
                 mb: 0.7,
@@ -371,10 +356,7 @@ export default function SettingsPage() {
               <Switch
                 checked={settings.maintenanceMode}
                 onChange={(event) =>
-                  updateSetting(
-                    "maintenanceMode",
-                    event.target.checked
-                  )
+                  updateSetting("maintenanceMode", event.target.checked)
                 }
                 sx={{
                   ml: -0.7,
@@ -402,167 +384,9 @@ export default function SettingsPage() {
               </Typography>
             </Box>
           </Box>
-
-          {/* System broadcast */}
-          <Box>
-            <Typography
-              sx={{
-                mb: 0.8,
-                fontSize: 12,
-                fontWeight: 600,
-              }}
-            >
-              📢 System Broadcast Announcement
-            </Typography>
-
-            <TextField
-              fullWidth
-              size="small"
-              value={settings.broadcast}
-              onChange={(event) =>
-                updateSetting("broadcast", event.target.value)
-              }
-              placeholder="e.g. ⚠️ Scheduled UPI maintenance tonight 2 AM - 3 AM"
-              sx={{
-                "& .MuiOutlinedInput-root": {
-                  borderRadius: "11px",
-                  fontSize: 12,
-                  "& fieldset": {
-                    borderColor: COLORS.border,
-                  },
-                  "&.Mui-focused fieldset": {
-                    borderColor: COLORS.brown,
-                  },
-                },
-              }}
-            />
-
-            <Typography
-              sx={{
-                mt: 0.7,
-                fontSize: 10.5,
-                color: COLORS.muted,
-                lineHeight: 1.5,
-              }}
-            >
-              Intended to broadcast a notification to all store owner dashboards
-              once the broadcast API is connected.
-            </Typography>
-          </Box>
         </SettingsCard>
       </Box>
 
-      {/* Gateway and infrastructure */}
-      <Paper
-        elevation={0}
-        sx={{
-          mt: 1.8,
-          p: { xs: 1.8, md: 2.5 },
-          border: `1px solid ${COLORS.border}`,
-          borderRadius: "13px",
-          bgcolor: COLORS.paper,
-        }}
-      >
-        <Box
-          sx={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            flexWrap: "wrap",
-            gap: 1,
-            mb: 2,
-          }}
-        >
-          <Typography
-            sx={{
-              fontSize: 15,
-              fontWeight: 800,
-            }}
-          >
-            Gateway & Infrastructure
-          </Typography>
-
-          <Typography
-            sx={{
-              fontSize: 10.5,
-              color: COLORS.muted,
-            }}
-          >
-            Set in .env — not editable in UI for security
-          </Typography>
-        </Box>
-
-        <Box
-          sx={{
-            display: "grid",
-            gridTemplateColumns: {
-              xs: "repeat(1, minmax(0, 1fr))",
-              sm: "repeat(2, minmax(0, 1fr))",
-              lg: "repeat(3, minmax(0, 1fr))",
-            },
-            columnGap: 2,
-            rowGap: 1.5,
-          }}
-        >
-          {infrastructure.map((item) => {
-            const Icon = item.icon;
-
-            return (
-              <Box
-                key={item.label}
-                sx={{
-                  minWidth: 0,
-                  py: 1.6,
-                  px: 0.8,
-                  textAlign: "center",
-                  borderBottom: `1px solid ${COLORS.border}`,
-                }}
-              >
-                <Typography
-                  sx={{
-                    fontSize: 10,
-                    color: COLORS.muted,
-                    letterSpacing: "0.5px",
-                  }}
-                >
-                  {item.label}
-                </Typography>
-
-                <Box
-                  sx={{
-                    mt: 0.7,
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    gap: 0.6,
-                    flexWrap: "wrap",
-                  }}
-                >
-                  <Icon
-                    sx={{
-                      fontSize: 16,
-                      color: COLORS.green,
-                    }}
-                  />
-
-                  <Typography
-                    sx={{
-                      fontSize: 12,
-                      fontWeight: 700,
-                      color: COLORS.green,
-                      fontFamily: "monospace",
-                    }}
-                  >
-                    {item.value} ✓
-                  </Typography>
-                </Box>
-              </Box>
-            );
-          })}
-        </Box>
-      </Paper>
-
-      {/* Last saved */}
       <Box
         sx={{
           mt: 1.5,
@@ -579,9 +403,7 @@ export default function SettingsPage() {
             color: COLORS.muted,
           }}
         >
-          {lastSaved
-            ? `Last saved: ${lastSaved} · Local preview`
-            : "Changes have not been saved."}
+          Settings loaded from the server. Editing is currently local only.
         </Typography>
 
         <Typography
@@ -590,29 +412,9 @@ export default function SettingsPage() {
             color: hasChanges ? "#B17A0B" : COLORS.green,
           }}
         >
-          {hasChanges ? "Unsaved changes" : "All changes saved locally"}
+          {hasChanges ? "Unsaved local changes" : "Settings synced"}
         </Typography>
       </Box>
-
-      {/* Save notification */}
-      <Snackbar
-        open={notification}
-        autoHideDuration={3000}
-        onClose={() => setNotification(false)}
-        anchorOrigin={{
-          vertical: "bottom",
-          horizontal: "right",
-        }}
-      >
-        <Alert
-          onClose={() => setNotification(false)}
-          severity="success"
-          variant="filled"
-          sx={{ fontSize: 12 }}
-        >
-          Settings saved in this preview.
-        </Alert>
-      </Snackbar>
     </Box>
   );
 }
