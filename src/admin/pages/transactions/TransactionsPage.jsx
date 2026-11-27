@@ -1,4 +1,6 @@
-import { useMemo, useState } from "react";
+
+import { useEffect, useMemo, useState } from "react";
+
 import {
   AccountBalanceWalletRounded,
   CheckCircleRounded,
@@ -9,6 +11,7 @@ import {
   SearchRounded,
   VisibilityRounded,
 } from "@mui/icons-material";
+
 import {
   Avatar,
   Box,
@@ -25,112 +28,9 @@ import {
   Typography,
 } from "@mui/material";
 
-const initialTransactions = [
-  {
-    id: "TXN-20261029-001",
-    merchant: "Shree Krishna Tea Stall",
-    merchantId: "MER-001",
-    orderId: "ORD-1024",
-    amount: 1250,
-    method: "UPI",
-    status: "Success",
-    date: "29 Oct 2026",
-    time: "10:42 AM",
-    reference: "UPI-REF-845210",
-    fee: 25,
-  },
-  {
-    id: "TXN-20261029-002",
-    merchant: "Urban Bites Cafe",
-    merchantId: "MER-002",
-    orderId: "ORD-1025",
-    amount: 850,
-    method: "Card",
-    status: "Success",
-    date: "29 Oct 2026",
-    time: "11:05 AM",
-    reference: "CARD-REF-845211",
-    fee: 17,
-  },
-  {
-    id: "TXN-20261029-003",
-    merchant: "The Daily Brew",
-    merchantId: "MER-003",
-    orderId: "ORD-1026",
-    amount: 420,
-    method: "UPI",
-    status: "Failed",
-    date: "29 Oct 2026",
-    time: "11:18 AM",
-    reference: "UPI-REF-845212",
-    fee: 0,
-  },
-  {
-    id: "TXN-20261028-004",
-    merchant: "Spice Route Kitchen",
-    merchantId: "MER-004",
-    orderId: "ORD-1020",
-    amount: 2100,
-    method: "Net Banking",
-    status: "Success",
-    date: "28 Oct 2026",
-    time: "07:35 PM",
-    reference: "NB-REF-845213",
-    fee: 42,
-  },
-  {
-    id: "TXN-20261028-005",
-    merchant: "Green Leaf Snacks",
-    merchantId: "MER-005",
-    orderId: "ORD-1021",
-    amount: 650,
-    method: "Cash",
-    status: "Pending",
-    date: "28 Oct 2026",
-    time: "08:12 PM",
-    reference: "CASH-REF-845214",
-    fee: 0,
-  },
-  {
-    id: "TXN-20261027-006",
-    merchant: "Urban Bites Cafe",
-    merchantId: "MER-002",
-    orderId: "ORD-1018",
-    amount: 980,
-    method: "UPI",
-    status: "Refunded",
-    date: "27 Oct 2026",
-    time: "02:26 PM",
-    reference: "UPI-REF-845215",
-    fee: 0,
-  },
-  {
-    id: "TXN-20261027-007",
-    merchant: "Shree Krishna Tea Stall",
-    merchantId: "MER-001",
-    orderId: "ORD-1017",
-    amount: 1750,
-    method: "Card",
-    status: "Success",
-    date: "27 Oct 2026",
-    time: "01:15 PM",
-    reference: "CARD-REF-845216",
-    fee: 35,
-  },
-  {
-    id: "TXN-20261026-008",
-    merchant: "Spice Route Kitchen",
-    merchantId: "MER-004",
-    orderId: "ORD-1012",
-    amount: 560,
-    method: "UPI",
-    status: "Failed",
-    date: "26 Oct 2026",
-    time: "09:40 AM",
-    reference: "UPI-REF-845217",
-    fee: 0,
-  },
-];
+import { getAdminTransactions } from "../../api/transactionsApi";
+
+const ITEMS_PER_PAGE = 10;
 
 const colors = {
   ink: "#29231E",
@@ -145,12 +45,36 @@ const formatCurrency = (amount) =>
     style: "currency",
     currency: "INR",
     maximumFractionDigits: 2,
-  }).format(amount);
+  }).format(Number(amount) || 0);
+
+const formatDate = (date) => {
+  if (!date) return "—";
+
+  return new Date(date).toLocaleDateString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+};
+
+const formatTime = (date) => {
+  if (!date) return "";
+
+  return new Date(date).toLocaleTimeString("en-IN", {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+};
+
+const formatLabel = (value) => {
+  if (!value) return "—";
+
+  return value.charAt(0).toUpperCase() + value.slice(1);
+};
 
 function StatusChip({ label }) {
   const styles = {
-    Success: { bg: "#E4F4EC", color: "#18794E" },
-    Failed: { bg: "#FCE8E6", color: "#B93832" },
+    Paid: { bg: "#E4F4EC", color: "#18794E" },
     Pending: { bg: "#FFF1D6", color: "#9A6509" },
     Refunded: { bg: "#EAF0FA", color: "#42649A" },
   };
@@ -238,6 +162,8 @@ function SummaryCard({ label, value, icon: Icon, color, bg, note }) {
 }
 
 function DetailRow({ label, value }) {
+  if (value === undefined || value === null || value === "") return null;
+
   return (
     <Box
       sx={{
@@ -269,53 +195,200 @@ function DetailRow({ label, value }) {
 }
 
 export default function TransactionsPage() {
-  const [transactions] = useState(initialTransactions);
+  const [transactions, setTransactions] = useState([]);
+  const [totalTransactions, setTotalTransactions] = useState(0);
+
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
   const [methodFilter, setMethodFilter] = useState("All");
   const [selectedTransaction, setSelectedTransaction] = useState(null);
+  const [currentPage, setCurrentPage] = useState(1);
+
+  useEffect(() => {
+    let isMounted = true;
+
+    const fetchTransactions = async () => {
+      try {
+        setLoading(true);
+
+        const data = await getAdminTransactions();
+
+        if (!isMounted) return;
+
+        setTransactions(data.orders || []);
+        setTotalTransactions(data.total ?? data.orders?.length ?? 0);
+        setError("");
+      } catch (err) {
+        if (isMounted) {
+          setError(err.message || "Failed to load transactions.");
+        }
+      } finally {
+        if (isMounted) {
+          setLoading(false);
+        }
+      }
+    };
+
+    fetchTransactions();
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   const filteredTransactions = useMemo(() => {
     const query = search.trim().toLowerCase();
 
     return transactions.filter((transaction) => {
+      const merchant = transaction.merchantId || {};
+
       const matchesSearch =
         !query ||
         [
-          transaction.id,
-          transaction.merchant,
-          transaction.merchantId,
-          transaction.orderId,
-          transaction.reference,
-        ].some((value) => value.toLowerCase().includes(query));
+          transaction._id,
+          transaction.tokenNumber,
+          merchant.name,
+          merchant._id,
+          merchant.city,
+          transaction.customerName,
+          transaction.customerPhone,
+          transaction.razorpayOrderId,
+          transaction.razorpayPaymentId,
+        ].some((value) =>
+          String(value || "").toLowerCase().includes(query)
+        );
+
+      const paymentStatus = formatLabel(transaction.paymentStatus);
 
       const matchesStatus =
-        statusFilter === "All" || transaction.status === statusFilter;
+        statusFilter === "All" || paymentStatus === statusFilter;
+
+      const paymentMode = formatLabel(transaction.payMode);
 
       const matchesMethod =
-        methodFilter === "All" || transaction.method === methodFilter;
+        methodFilter === "All" || paymentMode === methodFilter;
 
       return matchesSearch && matchesStatus && matchesMethod;
     });
   }, [transactions, search, statusFilter, methodFilter]);
 
-  const successfulTransactions = transactions.filter(
-    (transaction) => transaction.status === "Success"
+  const totalPages = Math.max(
+    1,
+    Math.ceil(filteredTransactions.length / ITEMS_PER_PAGE)
   );
 
-  const totalRevenue = successfulTransactions.reduce(
-    (total, transaction) => total + transaction.amount,
-    0
-  );
+  const paginatedTransactions = useMemo(() => {
+    const startIndex = (currentPage - 1) * ITEMS_PER_PAGE;
 
-  const successfulCount = successfulTransactions.length;
+    return filteredTransactions.slice(
+      startIndex,
+      startIndex + ITEMS_PER_PAGE
+    );
+  }, [filteredTransactions, currentPage]);
 
-  const failedCount = transactions.filter(
-    (transaction) => transaction.status === "Failed"
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [search, statusFilter, methodFilter]);
+
+  useEffect(() => {
+    if (currentPage > totalPages) {
+      setCurrentPage(totalPages);
+    }
+  }, [currentPage, totalPages]);
+
+  // Summary card calculations: independent of pagination.
+  const summaryTransactions = useMemo(() => {
+    return transactions.filter((transaction) => {
+      const matchesStatus =
+        statusFilter === "All" ||
+        formatLabel(transaction.paymentStatus) === statusFilter;
+
+      const matchesMethod =
+        methodFilter === "All" ||
+        formatLabel(transaction.payMode) === methodFilter;
+
+      return matchesStatus && matchesMethod;
+    });
+  }, [transactions, statusFilter, methodFilter]);
+
+  const paidCount = summaryTransactions.filter(
+    (transaction) => transaction.paymentStatus === "paid"
   ).length;
+
+  const pendingCount = summaryTransactions.filter(
+    (transaction) => transaction.paymentStatus === "pending"
+  ).length;
+
+  const refundedCount = summaryTransactions.filter(
+    (transaction) => transaction.paymentStatus === "refunded"
+  ).length;
+
+  const totalRevenue = summaryTransactions
+    .filter((transaction) => transaction.paymentStatus === "paid")
+    .reduce(
+      (total, transaction) => total + (Number(transaction.total) || 0),
+      0
+    );
+
+  const selectedStatusCount =
+    statusFilter === "Paid"
+      ? paidCount
+      : statusFilter === "Pending"
+        ? pendingCount
+        : statusFilter === "Refunded"
+          ? refundedCount
+          : paidCount;
+
+  const otherStatusCount =
+    statusFilter === "All"
+      ? pendingCount
+      : summaryTransactions.length - selectedStatusCount;
+
+  const successfulCardLabel =
+    statusFilter === "All"
+      ? "Successful payments"
+      : `${statusFilter} payments`;
+
+  const successfulCardNote =
+    statusFilter === "All"
+      ? "Orders with paid payment status"
+      : `Orders matching ${statusFilter.toLowerCase()} status`;
+
+  const otherCardLabel =
+    statusFilter === "All" ? "Pending payments" : "Other payments";
+
+  const otherCardNote =
+    statusFilter === "All"
+      ? `${refundedCount} refunded payments`
+      : "Other payment statuses in selected results";
+
+  const startRecord =
+    filteredTransactions.length === 0
+      ? 0
+      : (currentPage - 1) * ITEMS_PER_PAGE + 1;
+
+  const endRecord = Math.min(
+    currentPage * ITEMS_PER_PAGE,
+    filteredTransactions.length
+  );
 
   return (
     <Box sx={{ minWidth: 0, color: colors.ink }}>
+      {error && (
+        <Typography
+          sx={{
+            color: "#D32F2F",
+            fontSize: 11,
+            mb: 1,
+          }}
+        >
+          {error}
+        </Typography>
+      )}
+
       {/* Summary cards */}
       <Box
         sx={{
@@ -330,8 +403,8 @@ export default function TransactionsPage() {
       >
         <SummaryCard
           label="Total transactions"
-          value={transactions.length}
-          note="All recorded transactions"
+          value={totalTransactions}
+          note="Total orders recorded by the API"
           icon={ReceiptLongRounded}
           color="#765239"
           bg="#F4E8DC"
@@ -340,27 +413,25 @@ export default function TransactionsPage() {
         <SummaryCard
           label="Successful revenue"
           value={formatCurrency(totalRevenue)}
-          note="Successful demo payments"
+          note="Total amount from paid orders"
           icon={CurrencyRupeeRounded}
           color="#18794E"
           bg="#E4F4EC"
         />
 
         <SummaryCard
-          label="Successful payments"
-          value={successfulCount}
-          note={`${Math.round(
-            (successfulCount / transactions.length) * 100
-          )}% of demo transactions`}
+          label={successfulCardLabel}
+          value={selectedStatusCount}
+          note={successfulCardNote}
           icon={CheckCircleRounded}
           color="#42649A"
           bg="#EAF0FA"
         />
 
         <SummaryCard
-          label="Failed payments"
-          value={failedCount}
-          note="Require monitoring"
+          label={otherCardLabel}
+          value={otherStatusCount}
+          note={otherCardNote}
           icon={ErrorOutlineRounded}
           color="#B93832"
           bg="#FCE8E6"
@@ -392,9 +463,9 @@ export default function TransactionsPage() {
             <Typography sx={{ fontSize: 14, fontWeight: 800 }}>
               Platform transactions
             </Typography>
+
             <Typography sx={{ mt: 0.25, fontSize: 11, color: colors.muted }}>
-              {filteredTransactions.length} of {transactions.length} transactions
-              shown
+              {filteredTransactions.length} of {transactions.length} transactions shown
             </Typography>
           </Box>
 
@@ -446,17 +517,11 @@ export default function TransactionsPage() {
                 bgcolor: "#FCFAF7",
               }}
             >
-              {["All", "Success", "Pending", "Failed", "Refunded"].map(
-                (status) => (
-                  <MenuItem
-                    key={status}
-                    value={status}
-                    sx={{ fontSize: 12 }}
-                  >
-                    {status === "All" ? "All statuses" : status}
-                  </MenuItem>
-                )
-              )}
+              {["All", "Paid", "Pending", "Refunded"].map((status) => (
+                <MenuItem key={status} value={status} sx={{ fontSize: 12 }}>
+                  {status === "All" ? "All statuses" : status}
+                </MenuItem>
+              ))}
             </Select>
 
             <Select
@@ -471,12 +536,8 @@ export default function TransactionsPage() {
                 bgcolor: "#FCFAF7",
               }}
             >
-              {["All", "UPI", "Card", "Net Banking", "Cash"].map((method) => (
-                <MenuItem
-                  key={method}
-                  value={method}
-                  sx={{ fontSize: 12 }}
-                >
+              {["All", "Cash", "Digital"].map((method) => (
+                <MenuItem key={method} value={method} sx={{ fontSize: 12 }}>
                   {method === "All" ? "All methods" : method}
                 </MenuItem>
               ))}
@@ -507,7 +568,7 @@ export default function TransactionsPage() {
                 "Merchant",
                 "Amount",
                 "Method",
-                "Status",
+                "Payment",
                 "Date",
                 "",
               ].map((heading, index) => (
@@ -527,125 +588,235 @@ export default function TransactionsPage() {
               ))}
             </Box>
 
-            {filteredTransactions.length === 0 ? (
+            {loading ? (
+              <Box sx={{ py: 5, textAlign: "center" }}>
+                <Typography sx={{ fontSize: 12, color: colors.muted }}>
+                  Loading transactions...
+                </Typography>
+              </Box>
+            ) : paginatedTransactions.length === 0 ? (
               <Box sx={{ py: 5, textAlign: "center" }}>
                 <SearchRounded sx={{ color: "#B7A594", fontSize: 27 }} />
+
                 <Typography sx={{ mt: 0.8, fontSize: 13, fontWeight: 700 }}>
                   No transactions found
                 </Typography>
+
                 <Typography sx={{ mt: 0.3, fontSize: 11, color: colors.muted }}>
                   Try changing your search or filters.
                 </Typography>
               </Box>
             ) : (
-              filteredTransactions.map((transaction, index) => (
-                <Box
-                  key={transaction.id}
-                  sx={{
-                    display: "grid",
-                    gridTemplateColumns:
-                      "minmax(205px, 1.5fr) minmax(145px, 1fr) 100px 110px 105px 95px 42px",
-                    alignItems: "center",
-                    gap: 1,
-                    px: 1.8,
-                    py: 1.25,
-                    borderBottom:
-                      index === filteredTransactions.length - 1
-                        ? 0
-                        : "1px solid #F0E7DE",
-                    "&:hover": { bgcolor: "#FCFAF7" },
-                  }}
-                >
-                  <Box sx={{ minWidth: 0 }}>
-                    <Typography
-                      sx={{
-                        fontSize: 11.5,
-                        fontWeight: 750,
-                        overflow: "hidden",
-                        textOverflow: "ellipsis",
-                        whiteSpace: "nowrap",
-                      }}
-                    >
-                      {transaction.id}
-                    </Typography>
-                    <Typography sx={{ mt: 0.25, fontSize: 10, color: colors.muted }}>
-                      Order: {transaction.orderId}
-                    </Typography>
-                  </Box>
+              paginatedTransactions.map((transaction, index) => {
+                const merchant = transaction.merchantId || {};
+                const merchantName = merchant.name || "Unknown merchant";
+                const merchantId = merchant._id || "—";
+                const paymentStatus = formatLabel(transaction.paymentStatus);
+                const paymentMode = formatLabel(transaction.payMode);
 
-                  <Box sx={{ display: "flex", alignItems: "center", gap: 0.8, minWidth: 0 }}>
-                    <Avatar
-                      sx={{
-                        width: 29,
-                        height: 29,
-                        bgcolor: "#F4E8DC",
-                        color: "#765239",
-                        fontSize: 10,
-                        fontWeight: 800,
-                      }}
-                    >
-                      {transaction.merchant
-                        .split(" ")
-                        .slice(0, 2)
-                        .map((part) => part[0])
-                        .join("")}
-                    </Avatar>
+                return (
+                  <Box
+                    key={transaction._id}
+                    sx={{
+                      display: "grid",
+                      gridTemplateColumns:
+                        "minmax(205px, 1.5fr) minmax(145px, 1fr) 100px 110px 105px 95px 42px",
+                      alignItems: "center",
+                      gap: 1,
+                      px: 1.8,
+                      py: 1.25,
+                      borderBottom:
+                        index === paginatedTransactions.length - 1
+                          ? 0
+                          : "1px solid #F0E7DE",
+                      "&:hover": { bgcolor: "#FCFAF7" },
+                    }}
+                  >
                     <Box sx={{ minWidth: 0 }}>
                       <Typography
                         sx={{
-                          fontSize: 11,
-                          fontWeight: 650,
+                          fontSize: 11.5,
+                          fontWeight: 750,
                           overflow: "hidden",
                           textOverflow: "ellipsis",
                           whiteSpace: "nowrap",
                         }}
                       >
-                        {transaction.merchant}
+                        {transaction._id}
                       </Typography>
-                      <Typography sx={{ mt: 0.2, fontSize: 9.5, color: colors.muted }}>
-                        {transaction.merchantId}
+
+                      <Typography sx={{ mt: 0.25, fontSize: 10, color: colors.muted }}>
+                        Order: {transaction.tokenNumber || "—"}
                       </Typography>
                     </Box>
-                  </Box>
 
-                  <Typography sx={{ fontSize: 11.5, fontWeight: 750 }}>
-                    {formatCurrency(transaction.amount)}
-                  </Typography>
+                    <Box sx={{ display: "flex", alignItems: "center", gap: 0.8, minWidth: 0 }}>
+                      <Avatar
+                        sx={{
+                          width: 29,
+                          height: 29,
+                          bgcolor: "#F4E8DC",
+                          color: "#765239",
+                          fontSize: 10,
+                          fontWeight: 800,
+                        }}
+                      >
+                        {merchantName
+                          .split(" ")
+                          .slice(0, 2)
+                          .map((part) => part[0])
+                          .join("")}
+                      </Avatar>
 
-                  <Typography sx={{ fontSize: 11, color: "#65584C" }}>
-                    {transaction.method}
-                  </Typography>
+                      <Box sx={{ minWidth: 0 }}>
+                        <Typography
+                          sx={{
+                            fontSize: 11,
+                            fontWeight: 650,
+                            overflow: "hidden",
+                            textOverflow: "ellipsis",
+                            whiteSpace: "nowrap",
+                          }}
+                        >
+                          {merchantName}
+                        </Typography>
 
-                  <StatusChip label={transaction.status} />
+                        <Typography sx={{ mt: 0.2, fontSize: 9.5, color: colors.muted }}>
+                          {merchantId}
+                        </Typography>
+                      </Box>
+                    </Box>
 
-                  <Box>
-                    <Typography sx={{ fontSize: 10.5, color: colors.ink }}>
-                      {transaction.date}
+                    <Typography sx={{ fontSize: 11.5, fontWeight: 750 }}>
+                      {formatCurrency(transaction.total)}
                     </Typography>
-                    <Typography sx={{ mt: 0.2, fontSize: 9.5, color: colors.muted }}>
-                      {transaction.time}
-                    </Typography>
-                  </Box>
 
-                  <Button
-                    size="small"
-                    aria-label={`View ${transaction.id}`}
-                    onClick={() => setSelectedTransaction(transaction)}
-                    sx={{
-                      minWidth: 32,
-                      width: 32,
-                      height: 32,
-                      p: 0,
-                      color: colors.muted,
-                    }}
-                  >
-                    <VisibilityRounded sx={{ fontSize: 17 }} />
-                  </Button>
-                </Box>
-              ))
+                    <Typography sx={{ fontSize: 11, color: "#65584C" }}>
+                      {paymentMode}
+                    </Typography>
+
+                    <StatusChip label={paymentStatus} />
+
+                    <Box>
+                      <Typography sx={{ fontSize: 10.5, color: colors.ink }}>
+                        {formatDate(transaction.createdAt)}
+                      </Typography>
+
+                      <Typography sx={{ mt: 0.2, fontSize: 9.5, color: colors.muted }}>
+                        {formatTime(transaction.createdAt)}
+                      </Typography>
+                    </Box>
+
+                    <Button
+                      size="small"
+                      aria-label={`View ${transaction._id}`}
+                      onClick={() => setSelectedTransaction(transaction)}
+                      sx={{
+                        minWidth: 32,
+                        width: 32,
+                        height: 32,
+                        p: 0,
+                        color: colors.muted,
+                      }}
+                    >
+                      <VisibilityRounded sx={{ fontSize: 17 }} />
+                    </Button>
+                  </Box>
+                );
+              })
             )}
           </Box>
         </Box>
+
+        {/* Pagination */}
+        {!loading && filteredTransactions.length > 0 && (
+          <Box
+            sx={{
+              px: 1.8,
+              py: 1.1,
+              borderTop: `1px solid ${colors.border}`,
+              bgcolor: "#FCFAF7",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              flexWrap: "wrap",
+              gap: 1,
+            }}
+          >
+            <Typography sx={{ fontSize: 10.5, color: colors.muted }}>
+              Showing {startRecord}–{endRecord} of {filteredTransactions.length} loaded records
+            </Typography>
+
+            <Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}>
+              <Button
+                size="small"
+                disabled={currentPage === 1}
+                onClick={() => setCurrentPage((page) => page - 1)}
+                sx={{
+                  minWidth: 0,
+                  px: 1.2,
+                  color: colors.muted,
+                  fontSize: 11,
+                  textTransform: "none",
+                }}
+              >
+                Previous
+              </Button>
+
+              {Array.from({ length: totalPages }, (_, index) => index + 1)
+                .filter(
+                  (page) =>
+                    page === 1 ||
+                    page === totalPages ||
+                    Math.abs(page - currentPage) <= 1
+                )
+                .map((page, index, pages) => (
+                  <Box key={page} sx={{ display: "flex", alignItems: "center", gap: 0.5 }}>
+                    {index > 0 && pages[index - 1] !== page - 1 && (
+                      <Typography sx={{ fontSize: 11, color: colors.muted }}>
+                        ...
+                      </Typography>
+                    )}
+
+                    <Button
+                      size="small"
+                      onClick={() => setCurrentPage(page)}
+                      sx={{
+                        minWidth: 30,
+                        width: 30,
+                        height: 30,
+                        p: 0,
+                        borderRadius: "7px",
+                        fontSize: 11,
+                        color: currentPage === page ? "#FFFFFF" : colors.muted,
+                        bgcolor: currentPage === page ? "#765239" : "transparent",
+                        "&:hover": {
+                          bgcolor: currentPage === page ? "#765239" : "#F4E8DC",
+                        },
+                      }}
+                    >
+                      {page}
+                    </Button>
+                  </Box>
+                ))}
+
+              <Button
+                size="small"
+                disabled={currentPage === totalPages}
+                onClick={() => setCurrentPage((page) => page + 1)}
+                sx={{
+                  minWidth: 0,
+                  px: 1.2,
+                  color: colors.muted,
+                  fontSize: 11,
+                  textTransform: "none",
+                }}
+              >
+                Next
+              </Button>
+            </Box>
+          </Box>
+        )}
 
         {/* Footer */}
         <Box
@@ -661,10 +832,11 @@ export default function TransactionsPage() {
           }}
         >
           <Typography sx={{ fontSize: 10.5, color: colors.muted }}>
-            Demo data · Frontend preview only
+            Live data · Admin API
           </Typography>
+
           <Typography sx={{ fontSize: 10.5, color: colors.muted }}>
-            Showing {filteredTransactions.length} records
+            Showing {paginatedTransactions.length} records on this page
           </Typography>
         </Box>
       </Paper>
@@ -696,7 +868,9 @@ export default function TransactionsPage() {
               }}
             >
               Transaction details
+
               <Box sx={{ flex: 1 }} />
+
               <Button
                 size="small"
                 onClick={() => setSelectedTransaction(null)}
@@ -735,27 +909,70 @@ export default function TransactionsPage() {
                     <Typography sx={{ fontSize: 11, color: colors.muted }}>
                       Transaction amount
                     </Typography>
+
                     <Typography sx={{ mt: 0.2, fontSize: 23, fontWeight: 800 }}>
-                      {formatCurrency(selectedTransaction.amount)}
+                      {formatCurrency(selectedTransaction.total)}
                     </Typography>
                   </Box>
 
-                  <StatusChip label={selectedTransaction.status} />
+                  <StatusChip
+                    label={formatLabel(selectedTransaction.paymentStatus)}
+                  />
                 </Box>
 
-                <DetailRow label="Transaction ID" value={selectedTransaction.id} />
-                <DetailRow label="Order ID" value={selectedTransaction.orderId} />
-                <DetailRow label="Merchant" value={selectedTransaction.merchant} />
-                <DetailRow label="Merchant ID" value={selectedTransaction.merchantId} />
-                <DetailRow label="Payment method" value={selectedTransaction.method} />
-                <DetailRow label="Payment reference" value={selectedTransaction.reference} />
-                <DetailRow label="Transaction date" value={`${selectedTransaction.date}, ${selectedTransaction.time}`} />
-                <DetailRow label="Platform fee (demo)" value={formatCurrency(selectedTransaction.fee)} />
+                <DetailRow label="Transaction ID" value={selectedTransaction._id} />
+                <DetailRow label="Order token" value={selectedTransaction.tokenNumber} />
+                <DetailRow label="Merchant" value={selectedTransaction.merchantId?.name} />
+                <DetailRow label="Merchant ID" value={selectedTransaction.merchantId?._id} />
+                <DetailRow label="Merchant city" value={selectedTransaction.merchantId?.city} />
+                <DetailRow label="Customer name" value={selectedTransaction.customerName} />
+                <DetailRow label="Customer phone" value={selectedTransaction.customerPhone} />
+                <DetailRow label="Table" value={selectedTransaction.tableId} />
+                <DetailRow label="Payment method" value={formatLabel(selectedTransaction.payMode)} />
+                <DetailRow label="Payment status" value={formatLabel(selectedTransaction.paymentStatus)} />
+                <DetailRow label="Order status" value={formatLabel(selectedTransaction.status)} />
+                <DetailRow label="Subtotal" value={formatCurrency(selectedTransaction.subtotal)} />
+                <DetailRow label="Discount" value={formatCurrency(selectedTransaction.discountAmount)} />
+                <DetailRow label="Total" value={formatCurrency(selectedTransaction.total)} />
+                <DetailRow label="Coupon code" value={selectedTransaction.couponCode} />
+                <DetailRow label="Razorpay order ID" value={selectedTransaction.razorpayOrderId} />
+                <DetailRow label="Razorpay payment ID" value={selectedTransaction.razorpayPaymentId} />
+                <DetailRow
+                  label="Transaction date"
+                  value={`${formatDate(selectedTransaction.createdAt)}, ${formatTime(selectedTransaction.createdAt)}`}
+                />
+                <DetailRow label="Notes" value={selectedTransaction.notes} />
 
-                <Typography sx={{ fontSize: 10.5, color: colors.muted }}>
-                  These are sample records for UI preview only. Payment status,
-                  amounts, and fees are not retrieved from a payment gateway.
-                </Typography>
+                {selectedTransaction.items?.length > 0 && (
+                  <Box>
+                    <Typography sx={{ fontSize: 12, fontWeight: 750, mb: 1 }}>
+                      Order items
+                    </Typography>
+
+                    {selectedTransaction.items.map((item) => (
+                      <Box
+                        key={item._id}
+                        sx={{
+                          display: "flex",
+                          justifyContent: "space-between",
+                          gap: 2,
+                          py: 0.7,
+                          borderBottom: "1px solid #F0E7DE",
+                        }}
+                      >
+                        <Typography sx={{ fontSize: 11, color: colors.muted }}>
+                          {item.name} × {item.quantity}
+                        </Typography>
+
+                        <Typography sx={{ fontSize: 11, fontWeight: 650 }}>
+                          {formatCurrency(
+                            Number(item.price) * Number(item.quantity)
+                          )}
+                        </Typography>
+                      </Box>
+                    ))}
+                  </Box>
+                )}
               </Box>
             </DialogContent>
           </>
