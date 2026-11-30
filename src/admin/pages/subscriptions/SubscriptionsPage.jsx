@@ -16,9 +16,16 @@ import {
   TableHead,
   TableRow,
   Typography,
+  Select,
+  MenuItem,
+  FormControl,
+  CircularProgress,
 } from "@mui/material";
 
-import { getAdminMerchants } from "../../api/merchantsApi";
+import {
+  getAdminMerchants,
+  updateMerchantPlan,
+} from "../../api/merchantsApi";
 
 const COLORS = {
   background: "#F8F3ED",
@@ -33,18 +40,31 @@ const COLORS = {
 const plans = [
   {
     name: "Free",
+    value: "free",
+    price: "₹0/mo",
     icon: <AccountBalanceWalletRounded />,
     color: "#9A6B2F",
   },
   {
     name: "Starter",
+    value: "starter",
+    price: "₹499/mo",
     icon: <CreditCardRounded />,
     color: "#278477",
   },
   {
     name: "Growth",
+    value: "growth",
+    price: "₹1,499/mo",
     icon: <TrendingUpRounded />,
     color: "#5377B9",
+  },
+  {
+    name: "Pro",
+    value: "pro",
+    price: "₹2,999/mo",
+    icon: <TrendingUpRounded />,
+    color: "#7652A5",
   },
 ];
 
@@ -52,6 +72,7 @@ const planColors = {
   Free: { bg: "#EDE5D5", color: "#765A3D" },
   Starter: { bg: "#DDF0EA", color: "#167C70" },
   Growth: { bg: "#E6EDFC", color: "#4265A6" },
+  Pro: { bg: "#EFE5FA", color: "#7652A5" },
 };
 
 const normalizePlan = (plan) => {
@@ -60,6 +81,7 @@ const normalizePlan = (plan) => {
   if (value === "free") return "Free";
   if (value === "starter") return "Starter";
   if (value === "growth") return "Growth";
+  if (value === "pro") return "Pro";
 
   return plan ? String(plan) : "Not assigned";
 };
@@ -127,6 +149,10 @@ function PlanCard({ plan, count }) {
       <Typography sx={{ mt: 1, fontSize: 12.5, color: COLORS.muted }}>
         {count === 1 ? "Merchant" : "Merchants"} on this plan
       </Typography>
+
+      <Typography sx={{ mt: 0.5, fontSize: 11, color: COLORS.muted }}>
+        {plan.price}
+      </Typography>
     </Box>
   );
 }
@@ -135,27 +161,47 @@ export default function SubscriptionsPage() {
   const [merchants, setMerchants] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+  const [updatingId, setUpdatingId] = useState(null);
+
+  const fetchMerchants = async () => {
+    try {
+      setLoading(true);
+      setError("");
+
+      const response = await getAdminMerchants();
+
+      setMerchants(
+        Array.isArray(response?.merchants) ? response.merchants : []
+      );
+    } catch (err) {
+      setError(err.message || "Failed to load merchant subscriptions.");
+    } finally {
+      setLoading(false);
+    }
+  };
 
   useEffect(() => {
-    const fetchMerchants = async () => {
-      try {
-        setLoading(true);
-        setError("");
-
-        const response = await getAdminMerchants();
-
-        setMerchants(
-          Array.isArray(response?.merchants) ? response.merchants : []
-        );
-      } catch (err) {
-        setError(err.message || "Failed to load merchant subscriptions.");
-      } finally {
-        setLoading(false);
-      }
-    };
-
     fetchMerchants();
   }, []);
+
+  const handlePlanChange = async (merchantId, newPlan) => {
+    try {
+      setUpdatingId(merchantId);
+      setError("");
+      setSuccess("");
+
+      await updateMerchantPlan(merchantId, newPlan);
+
+      setSuccess("Merchant subscription plan updated successfully.");
+
+      await fetchMerchants();
+    } catch (err) {
+      setError(err.message || "Failed to update subscription plan.");
+    } finally {
+      setUpdatingId(null);
+    }
+  };
 
   const planCounts = useMemo(() => {
     return merchants.reduce(
@@ -168,7 +214,7 @@ export default function SubscriptionsPage() {
 
         return counts;
       },
-      { Free: 0, Starter: 0, Growth: 0 }
+      { Free: 0, Starter: 0, Growth: 0, Pro: 0 }
     );
   }, [merchants]);
 
@@ -180,7 +226,7 @@ export default function SubscriptionsPage() {
           display: "grid",
           gridTemplateColumns: {
             xs: "repeat(2, minmax(0, 1fr))",
-            lg: "repeat(3, minmax(0, 1fr))",
+            lg: "repeat(4, minmax(0, 1fr))",
           },
           gap: 1.5,
           mb: 2.2,
@@ -210,7 +256,7 @@ export default function SubscriptionsPage() {
           </Typography>
 
           <Typography sx={{ mt: 0.4, fontSize: 12, color: COLORS.muted }}>
-            View the current subscription plans assigned to merchants.
+            View and update subscription plans assigned to merchants.
           </Typography>
         </Box>
 
@@ -222,11 +268,19 @@ export default function SubscriptionsPage() {
           </Box>
         )}
 
+        {success && (
+          <Box sx={{ px: 2.8, py: 1 }}>
+            <Typography sx={{ fontSize: 12.5, color: "#27805E" }}>
+              {success}
+            </Typography>
+          </Box>
+        )}
+
         <TableContainer sx={{ overflowX: "auto" }}>
           <Table
             size="small"
             sx={{
-              minWidth: 650,
+              minWidth: 800,
               "& .MuiTableCell-root": {
                 borderBottom: `1px solid #F0E5DB`,
                 px: 2.5,
@@ -246,8 +300,9 @@ export default function SubscriptionsPage() {
                   },
                 }}
               >
-                <TableCell sx={{ width: "38%" }}>MERCHANT</TableCell>
+                <TableCell sx={{ width: "32%" }}>MERCHANT</TableCell>
                 <TableCell>CURRENT PLAN</TableCell>
+                <TableCell>CHANGE PLAN</TableCell>
                 <TableCell>CITY</TableCell>
                 <TableCell>JOINED</TableCell>
               </TableRow>
@@ -256,7 +311,7 @@ export default function SubscriptionsPage() {
             <TableBody>
               {loading ? (
                 <TableRow>
-                  <TableCell colSpan={4} align="center" sx={{ py: 6 }}>
+                  <TableCell colSpan={5} align="center" sx={{ py: 6 }}>
                     <Typography sx={{ fontSize: 13, color: COLORS.muted }}>
                       Loading merchant subscriptions...
                     </Typography>
@@ -324,6 +379,42 @@ export default function SubscriptionsPage() {
                         </TableCell>
 
                         <TableCell>
+                          <FormControl size="small" sx={{ minWidth: 125 }}>
+                            <Select
+                              value={String(merchant.plan || "free").toLowerCase()}
+                              disabled={updatingId === merchant._id}
+                              onChange={(event) =>
+                                handlePlanChange(
+                                  merchant._id,
+                                  event.target.value
+                                )
+                              }
+                              sx={{
+                                fontSize: 12,
+                                borderRadius: "8px",
+                                bgcolor: "#FCFAF7",
+                              }}
+                            >
+                              {plans.map((plan) => (
+                                <MenuItem
+                                  key={plan.value}
+                                  value={plan.value}
+                                  sx={{ fontSize: 12 }}
+                                >
+                                  {plan.name} – {plan.price}
+                                </MenuItem>
+                              ))}
+                            </Select>
+                            {updatingId === merchant._id && (
+                              <CircularProgress
+                                size={15}
+                                sx={{ position: "absolute", right: 28 }}
+                              />
+                            )}
+                          </FormControl>
+                        </TableCell>
+
+                        <TableCell>
                           <Typography
                             sx={{
                               fontSize: 12.5,
@@ -352,7 +443,7 @@ export default function SubscriptionsPage() {
 
                   {merchants.length === 0 && (
                     <TableRow>
-                      <TableCell colSpan={4} align="center" sx={{ py: 6 }}>
+                      <TableCell colSpan={5} align="center" sx={{ py: 6 }}>
                         <DescriptionRounded
                           sx={{ fontSize: 36, color: "#B8A28E", mb: 1 }}
                         />

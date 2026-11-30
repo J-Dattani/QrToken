@@ -823,17 +823,17 @@ const saveEditedTable = async (updatedData) => {
      QR
   ========================================================== */
 
-  const getQrUrl = (
-    table
-  ) => {
-    const url =
-      `https://qrcode-bytsol.vercel.app/demo?table=${table.id}`;
+const getQrUrl = (table) => {
+  if (!merchantId || !table?.id) return "";
 
-    return (
-      `https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=` +
-      encodeURIComponent(url)
-    );
-  };
+  const url =
+    `${window.location.origin}/shop/${merchantId}?table=${encodeURIComponent(table.id)}`;
+
+  return (
+    `https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=` +
+    encodeURIComponent(url)
+  );
+};
 
   /* ==========================================================
      LOADING
@@ -1632,10 +1632,9 @@ const saveEditedTable = async (updatedData) => {
                 Scan to open ordering
               </p>
 
-              <p className="mt-1 break-all text-[10px] text-[#9B8F82]">
-                qrcode-bytsol.vercel.app/demo?table=
-                {selectedTable.id}
-              </p>
+             <p className="mt-1 break-all text-[10px] text-[#9B8F82]">
+  {`${window.location.origin}/shop/${merchantId}?table=${encodeURIComponent(selectedTable.id)}`}
+</p>
 
             </div>
 

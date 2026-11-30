@@ -90,6 +90,7 @@ function SettingsPage() {
   const dispatch = useDispatch();
 
   const merchant = useSelector((state) => state.merchant.merchant);
+  const merchantId = merchant?._id || merchant?.id;
   const isStoreOpen = merchant?.isOpen ?? false;
 
   const [activeTab, setActiveTab] = useState("general");
@@ -100,6 +101,7 @@ function SettingsPage() {
   const [qrSize, setQrSize] = useState("400");
   const [generatedQr, setGeneratedQr] = useState("");
   const [savedMessage, setSavedMessage] = useState("");
+  const [loadedMerchantId, setLoadedMerchantId] = useState("");
 
   const toastTimerRef = useRef(null);
 
@@ -126,6 +128,8 @@ console.log("PAYMENT MODES:", data?.paymentModes);
       if (!data) {
         throw new Error("Merchant data not found");
       }
+
+      setLoadedMerchantId(data._id || data.id || "");
 
       console.log("API payment modes:", data.paymentModes);
 
@@ -286,25 +290,25 @@ const handlePaymentToggle = async (key) => {
     showSavedToast("Current store settings restored");
   };
 
-  const generateQr = () => {
-    const table = qrTableId.trim();
+const getCurrentQrValue = (() => {
+  if (!merchantId) return "";
 
-    const url = table
-      ? `${window.location.origin}/order/${settings.slug}?table=${encodeURIComponent(
-          table
-        )}`
-      : `${window.location.origin}/order/${settings.slug}`;
+  const baseUrl = `${window.location.origin}/shop/${merchantId}`;
+  const table = qrTableId.trim();
 
-    setGeneratedQr(url);
-  };
+  return table
+    ? `${baseUrl}?table=${encodeURIComponent(table)}`
+    : baseUrl;
+})();
 
-  const getCurrentQrValue =
-    generatedQr ||
-    `${window.location.origin}/order/${settings.slug}${
-      qrTableId.trim()
-        ? `?table=${encodeURIComponent(qrTableId.trim())}`
-        : ""
-    }`;
+const generateQr = () => {
+  if (!merchantId) {
+    showSavedToast("Merchant information is not available");
+    return;
+  }
+
+  setGeneratedQr(getCurrentQrValue);
+};
 
   const downloadQr = () => {
     const canvas = document.getElementById("singleQrCanvas");
@@ -471,13 +475,14 @@ const handlePaymentToggle = async (key) => {
           currentQrValue={getCurrentQrValue}
         />
       ) : (
-        <QrStudio
-          settings={settings}
-          updateSetting={updateSetting}
-          theme={theme}
-          tableNumbers={tableNumbers}
-          printAllStands={printAllStands}
-        />
+      <QrStudio
+  settings={settings}
+  updateSetting={updateSetting}
+  theme={theme}
+  tableNumbers={tableNumbers}
+  printAllStands={printAllStands}
+  merchantId={merchantId}
+/>
       )}
     </div>
   );
@@ -935,6 +940,7 @@ function QrStudio({
   theme,
   tableNumbers,
   printAllStands,
+  merchantId,
 }) {
   return (
     <main className="mx-auto max-w-[1320px] px-5 pb-12 pt-5 lg:px-7">
@@ -1039,21 +1045,23 @@ function QrStudio({
 
       <div className="print-area grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {tableNumbers.map((table) => (
-          <TableStand
-            key={table}
-            table={table}
-            settings={settings}
-            theme={theme}
-          />
+         <TableStand
+  key={table}
+  table={table}
+  settings={settings}
+  theme={theme}
+  merchantId={merchantId}
+/>
         ))}
       </div>
     </main>
   );
 }
 
-function TableStand({ table, settings, theme }) {
-  const qrValue = `${window.location.origin}/order/${settings.slug}?table=${table}`;
-  const displayName = settings.restaurantName.trim().toUpperCase();
+function TableStand({ table, settings, theme, merchantId }) {
+  const qrValue = merchantId
+    ? `${window.location.origin}/shop/${merchantId}?table=${encodeURIComponent(table)}`
+    : "";
 
   return (
     <div
@@ -1069,7 +1077,7 @@ function TableStand({ table, settings, theme }) {
         </div>
 
         <h2 className="mt-2 break-words text-[17px] font-extrabold leading-tight tracking-[-0.02em]">
-          {displayName}
+          {settings.outletName || settings.restaurantName || "Your Store"}
         </h2>
 
         <p className="mt-1 text-[9px] font-medium opacity-80">
