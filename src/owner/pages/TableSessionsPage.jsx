@@ -824,10 +824,12 @@ const saveEditedTable = async (updatedData) => {
   ========================================================== */
 
 const getQrUrl = (table) => {
-  if (!merchantId || !table?.id) return "";
+  const merchantSlug = merchant?.slug;
+
+  if (!merchantSlug || !table?.id) return "";
 
   const url =
-    `${window.location.origin}/shop/${merchantId}?table=${encodeURIComponent(table.id)}`;
+    `${window.location.origin}/shop/${merchantSlug}?table=${encodeURIComponent(table.id)}`;
 
   return (
     `https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=` +
@@ -1632,8 +1634,8 @@ const getQrUrl = (table) => {
                 Scan to open ordering
               </p>
 
-             <p className="mt-1 break-all text-[10px] text-[#9B8F82]">
-  {`${window.location.origin}/shop/${merchantId}?table=${encodeURIComponent(selectedTable.id)}`}
+<p className="mt-1 break-all text-[10px] text-[#9B8F82]">
+  {`${window.location.origin}/shop/${merchant?.slug}?table=${encodeURIComponent(selectedTable.id)}`}
 </p>
 
             </div>

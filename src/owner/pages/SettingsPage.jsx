@@ -291,9 +291,11 @@ const handlePaymentToggle = async (key) => {
   };
 
 const getCurrentQrValue = (() => {
-  if (!merchantId) return "";
+  const merchantSlug = settings.slug || merchant?.slug;
 
-  const baseUrl = `${window.location.origin}/shop/${merchantId}`;
+  if (!merchantSlug) return "";
+
+  const baseUrl = `${window.location.origin}/shop/${merchantSlug}`;
   const table = qrTableId.trim();
 
   return table
@@ -302,8 +304,8 @@ const getCurrentQrValue = (() => {
 })();
 
 const generateQr = () => {
-  if (!merchantId) {
-    showSavedToast("Merchant information is not available");
+  if (!settings.slug && !merchant?.slug) {
+    showSavedToast("Merchant slug is not available");
     return;
   }
 
@@ -475,13 +477,13 @@ const generateQr = () => {
           currentQrValue={getCurrentQrValue}
         />
       ) : (
-      <QrStudio
+<QrStudio
   settings={settings}
   updateSetting={updateSetting}
   theme={theme}
   tableNumbers={tableNumbers}
   printAllStands={printAllStands}
-  merchantId={merchantId}
+  merchantSlug={settings.slug || merchant?.slug}
 />
       )}
     </div>
@@ -934,14 +936,7 @@ function GeneralSettings({
   );
 }
 
-function QrStudio({
-  settings,
-  updateSetting,
-  theme,
-  tableNumbers,
-  printAllStands,
-  merchantId,
-}) {
+function QrStudio({ settings, updateSetting, theme, tableNumbers, printAllStands, merchantSlug }){
   return (
     <main className="mx-auto max-w-[1320px] px-5 pb-12 pt-5 lg:px-7">
       <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
@@ -1045,12 +1040,12 @@ function QrStudio({
 
       <div className="print-area grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {tableNumbers.map((table) => (
-         <TableStand
+<TableStand
   key={table}
   table={table}
   settings={settings}
   theme={theme}
-  merchantId={merchantId}
+  merchantSlug={merchantSlug}
 />
         ))}
       </div>
@@ -1058,9 +1053,9 @@ function QrStudio({
   );
 }
 
-function TableStand({ table, settings, theme, merchantId }) {
-  const qrValue = merchantId
-    ? `${window.location.origin}/shop/${merchantId}?table=${encodeURIComponent(table)}`
+function TableStand({ table, settings, theme, merchantSlug }) {
+  const qrValue = merchantSlug
+    ? `${window.location.origin}/shop/${merchantSlug}?table=${encodeURIComponent(table)}`
     : "";
 
   return (
