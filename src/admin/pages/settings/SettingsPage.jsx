@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import {
   Alert,
   Box,
+  Button,
   CircularProgress,
   Paper,
   Switch,
@@ -11,7 +12,10 @@ import {
   Typography,
 } from "@mui/material";
 
-import { getAdminSettings } from "../../api/settingsApi";
+import {
+  getAdminSettings,
+  updateAdminSettings,
+} from "../../api/settingsApi";
 
 const COLORS = {
   paper: "#FFFFFF",
@@ -37,6 +41,9 @@ function mapApiSettings(data) {
     cashCollectSla: String(data.slaCollectMinutes ?? 0),
     supportEmail: data.supportEmail ?? "",
     maintenanceMode: Boolean(data.maintenanceMode),
+    razorpayKeyId: data.razorpayKeyId ?? "",
+razorpayWebhookSecret: data.razorpayWebhookSecret ?? "",
+announcementBanner: data.announcementBanner ?? "",
   };
 }
 
@@ -138,6 +145,8 @@ export default function SettingsPage() {
   const [settings, setSettings] = useState(null);
   const [savedSettings, setSavedSettings] = useState(null);
   const [loading, setLoading] = useState(true);
+const [saving, setSaving] = useState(false);
+const [success, setSuccess] = useState("");
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -180,6 +189,45 @@ export default function SettingsPage() {
       [key]: value,
     }));
   };
+
+  const saveSettings = async () => {
+  try {
+    setSaving(true);
+    setError("");
+    setSuccess("");
+
+    const payload = {
+      platformFeePercent: Number(settings.transactionFee),
+      orderCapFree: Number(settings.freeOrderCap),
+      orderCapStarter: Number(settings.starterOrderCap),
+      orderCapGrowth: Number(settings.growthOrderCap),
+      slaReadyMinutes: Number(settings.orderReadySla),
+      slaCollectMinutes: Number(settings.cashCollectSla),
+      razorpayKeyId: settings.razorpayKeyId,
+      razorpayWebhookSecret: settings.razorpayWebhookSecret,
+      supportEmail: settings.supportEmail,
+      maintenanceMode: settings.maintenanceMode,
+      gstRatePercent: Number(settings.gstRate),
+      cgstPercent: Number(settings.cgst),
+      sgstPercent: Number(settings.sgst),
+      announcementBanner: settings.announcementBanner,
+    };
+
+    const response = await updateAdminSettings(payload);
+
+    const updatedSettings = mapApiSettings(
+      response.settings || response
+    );
+
+    setSettings(updatedSettings);
+    setSavedSettings(updatedSettings);
+    setSuccess("Platform settings updated successfully.");
+  } catch (err) {
+    setError(err.message || "Failed to update platform settings.");
+  } finally {
+    setSaving(false);
+  }
+};
 
   const hasChanges =
     settings &&
@@ -335,6 +383,29 @@ export default function SettingsPage() {
             onChange={(value) => updateSetting("supportEmail", value)}
           />
 
+          <SettingsField
+  label="Razorpay Key ID"
+  value={settings.razorpayKeyId}
+  onChange={(value) => updateSetting("razorpayKeyId", value)}
+/>
+
+<SettingsField
+  label="Razorpay Webhook Secret"
+  type="password"
+  value={settings.razorpayWebhookSecret}
+  onChange={(value) =>
+    updateSetting("razorpayWebhookSecret", value)
+  }
+/>
+
+<SettingsField
+  label="Announcement Banner"
+  value={settings.announcementBanner}
+  onChange={(value) =>
+    updateSetting("announcementBanner", value)
+  }
+/>
+
           <Box sx={{ mb: 1 }}>
             <Typography
               sx={{
@@ -415,6 +486,36 @@ export default function SettingsPage() {
           {hasChanges ? "Unsaved local changes" : "Settings synced"}
         </Typography>
       </Box>
+      {success && (
+  <Alert severity="success" sx={{ mt: 2 }}>
+    {success}
+  </Alert>
+)}
+
+{error && (
+  <Alert severity="error" sx={{ mt: 2 }}>
+    {error}
+  </Alert>
+)}
+
+<Box sx={{ mt: 2, display: "flex", justifyContent: "flex-end" }}>
+  <Button
+    variant="contained"
+    onClick={saveSettings}
+    disabled={!hasChanges || saving}
+    sx={{
+      bgcolor: COLORS.brown,
+      borderRadius: "9px",
+      px: 3,
+      py: 1,
+      textTransform: "none",
+      fontWeight: 700,
+      "&:hover": { bgcolor: "#5E402D" },
+    }}
+  >
+    {saving ? "Saving..." : "Save Settings"}
+  </Button>
+</Box>
     </Box>
   );
 }

@@ -48,8 +48,11 @@ const formatDate = (date) => {
   });
 };
 
-const getKycStatus = (merchant) =>
-  merchant.kycStatus === "approved" ? "Verified" : "Pending";
+const getKycStatus = (merchant) => {
+  if (merchant.kycStatus === "approved") return "Verified";
+  if (merchant.kycStatus === "rejected") return "Rejected";
+  return "Pending";
+};
 
 const getKycDocuments = (merchant) => {
   const documents = merchant.kycDocs || {};
@@ -64,6 +67,7 @@ const getKycDocuments = (merchant) => {
 function StatusChip({ status }) {
   const styles = {
     Pending: { bg: "#FFF1D6", color: "#9A6509" },
+    Rejected: { bg: "#FDE8E7", color: "#B93832" },
     Verified: { bg: "#E4F4EC", color: "#18794E" },
   };
 
@@ -165,6 +169,8 @@ export default function VerificationPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [actionLoading, setActionLoading] = useState(false);
+  const [rejectionReason, setRejectionReason] = useState("");
+const [actionError, setActionError] = useState("");
 
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
@@ -229,10 +235,12 @@ export default function VerificationPage() {
     (merchant) => merchant.status === "active"
   ).length;
 
-  const openReview = (merchant) => {
-    setSelectedMerchant(merchant);
-    setError("");
-  };
+const openReview = (merchant) => {
+  setSelectedMerchant(merchant);
+  setRejectionReason("");
+  setActionError("");
+  setError("");
+};
 
   const approveMerchant = async () => {
     if (!selectedMerchant?._id) return;
@@ -254,6 +262,34 @@ export default function VerificationPage() {
       setActionLoading(false);
     }
   };
+
+  const rejectMerchant = async () => {
+  if (!selectedMerchant?._id) return;
+
+  if (!rejectionReason.trim()) {
+    setActionError("Please enter a rejection reason.");
+    return;
+  }
+
+  try {
+    setActionLoading(true);
+    setActionError("");
+
+    await updateMerchantKyc(selectedMerchant._id, {
+      kycStatus: "rejected",
+      status: "suspended",
+      rejectionReason: rejectionReason.trim(),
+    });
+
+    await fetchMerchants();
+    setSelectedMerchant(null);
+    setRejectionReason("");
+  } catch (err) {
+    setActionError(err.message || "Failed to reject merchant KYC.");
+  } finally {
+    setActionLoading(false);
+  }
+};
 
   return (
     <Box sx={{ minWidth: 0, color: colors.ink }}>
@@ -386,7 +422,7 @@ export default function VerificationPage() {
                 fontSize: 12,
               }}
             >
-              {["All", "Pending", "Verified"].map((status) => (
+             {["All", "Pending", "Verified", "Rejected"].map((status) => (
                 <MenuItem key={status} value={status} sx={{ fontSize: 12 }}>
                   {status === "All" ? "All statuses" : status}
                 </MenuItem>
@@ -727,35 +763,71 @@ export default function VerificationPage() {
                 Document metadata only. The current API does not provide document file previews here.
               </Typography>
 
-              {selectedMerchant.kycStatus !== "approved" ? (
-                <Box
-                  sx={{
-                    display: "flex",
-                    justifyContent: "flex-end",
-                    mt: 2,
-                  }}
-                >
-                  <Button
-                    variant="contained"
-                    startIcon={<CheckCircleRounded />}
-                    onClick={approveMerchant}
-                    disabled={actionLoading}
-                    sx={{
-                      bgcolor: "#18794E",
-                      borderRadius: "9px",
-                      fontSize: 12,
-                      textTransform: "none",
-                      "&:hover": { bgcolor: "#12633F" },
-                    }}
-                  >
-                    {actionLoading ? "Approving..." : "Approve merchant"}
-                  </Button>
-                </Box>
-              ) : (
-                <Typography sx={{ mt: 2, fontSize: 10.5, color: colors.muted }}>
-                  This merchant's KYC has already been approved.
-                </Typography>
-              )}
+           {actionError && (
+  <Typography
+    role="alert"
+    sx={{ mt: 2, color: "#D32F2F", fontSize: 11 }}
+  >
+    {actionError}
+  </Typography>
+)}
+
+{selectedMerchant.kycStatus !== "approved" &&
+ selectedMerchant.kycStatus !== "rejected" ? (
+  <Box sx={{ mt: 2, display: "flex", flexDirection: "column", gap: 1.5 }}>
+    <TextField
+      fullWidth
+      multiline
+      minRows={2}
+      label="Rejection reason"
+      placeholder="e.g. GST certificate unclear / PAN mismatch"
+      value={rejectionReason}
+      onChange={(event) => {
+        setRejectionReason(event.target.value);
+        setActionError("");
+      }}
+      disabled={actionLoading}
+      size="small"
+    />
+
+    <Box sx={{ display: "flex", justifyContent: "flex-end", gap: 1 }}>
+      <Button
+        variant="outlined"
+        onClick={rejectMerchant}
+        disabled={actionLoading}
+        sx={{
+          color: "#B93832",
+          borderColor: "#B93832",
+          borderRadius: "9px",
+          fontSize: 12,
+          textTransform: "none",
+        }}
+      >
+        {actionLoading ? "Processing..." : "Reject KYC"}
+      </Button>
+
+      <Button
+        variant="contained"
+        startIcon={<CheckCircleRounded />}
+        onClick={approveMerchant}
+        disabled={actionLoading}
+        sx={{
+          bgcolor: "#18794E",
+          borderRadius: "9px",
+          fontSize: 12,
+          textTransform: "none",
+          "&:hover": { bgcolor: "#12633F" },
+        }}
+      >
+        {actionLoading ? "Processing..." : "Approve merchant"}
+      </Button>
+    </Box>
+  </Box>
+) : (
+  <Typography sx={{ mt: 2, fontSize: 11, color: colors.muted }}>
+    This merchant's KYC has already been {selectedMerchant.kycStatus}.
+  </Typography>
+)}
             </DialogContent>
           </>
         )}
