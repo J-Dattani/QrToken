@@ -489,24 +489,30 @@ function Workflow() {
         />
 
         <div className="qt-workflow-track">
-          <div className="qt-workflow-line" />
-          {workflow.map(({ icon: Icon, step, title, description }, index) => (
-            <motion.article
-              className="qt-workflow-card"
-              key={step}
-              initial={reduceMotion ? false : { opacity: 0, y: 25 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true }}
-              transition={{ delay: index * 0.12, duration: 0.6 }}
-              whileHover={reduceMotion ? {} : { y: -6 }}
-            >
-              <span className="qt-workflow-icon"><Icon size={22} /></span>
-              <span className="qt-workflow-step">STEP {step}</span>
-              <h3>{title}</h3>
-              <p>{description}</p>
-            </motion.article>
-          ))}
-        </div>
+         <motion.div
+  className="qt-workflow-line"
+  initial={reduceMotion ? { scaleX: 1 } : { scaleX: 0 }}
+  whileInView={{ scaleX: 1 }}
+  viewport={{ once: true }}
+  transition={{ duration: 0.8, ease: "easeOut" }}
+/>
+{workflow.map(({ icon: Icon, step, title, description }, index) => (
+  <motion.article
+    className="qt-workflow-card"
+    key={step}
+    initial={reduceMotion ? false : { opacity: 0, y: 25 }}
+    whileInView={{ opacity: 1, y: 0 }}
+    viewport={{ once: true }}
+    transition={{ delay: index * 0.12, duration: 0.6 }}
+    whileHover={reduceMotion ? {} : { y: -6 }}
+  >
+    <span className="qt-workflow-icon"><Icon size={22} /></span>
+    <span className="qt-workflow-step">STEP {step}</span>
+    <h3>{title}</h3>
+    <p>{description}</p>
+  </motion.article>
+))}
+</div>
 
         <Reveal className="qt-workflow-footer">
           <span>See the customer experience in action.</span>

@@ -839,14 +839,21 @@
   gap: 15px;
 }
 
+
+.qt-workflow-track {
+  position: relative;
+}
+
 .qt-workflow-line {
   position: absolute;
-  top: 34px;
-  left: 7%;
-  right: 7%;
+  top: 46px; /* Adjust by a few pixels to match the exact vertical center of your icon boxes */
+  left: 0;
+  right: 0;
   height: 1px;
   background: linear-gradient(90deg, #9a6730, #e8b46d, #9a6730);
   opacity: 0.45;
+  z-index: 0;
+  pointer-events: none;
 }
 
 .qt-workflow-card {
