@@ -29,6 +29,7 @@ import {
   getAdminMerchants,
   getAdminMerchantById,
   updateMerchantKyc,
+  updateMerchantStatus,
 } from "../../api/merchantsApi";
 
 const colors = {
@@ -160,6 +161,7 @@ export default function MerchantsPage() {
 
   const [error, setError] = useState("");
   const [actionError, setActionError] = useState("");
+  const [updatingStatus, setUpdatingStatus] = useState(false);
 
   const fetchMerchants = async () => {
     try {
@@ -272,6 +274,32 @@ export default function MerchantsPage() {
       setUpdatingKyc(false);
     }
   };
+
+  const toggleMerchantStatus = async () => {
+  if (!selectedMerchant?._id) return;
+
+  const newStatus =
+    selectedMerchant.status === "active" ? "suspended" : "active";
+
+  try {
+    setUpdatingStatus(true);
+    setActionError("");
+
+    await updateMerchantStatus(selectedMerchant._id, newStatus);
+
+    await fetchMerchants();
+
+    const updatedMerchant = await getAdminMerchantById(
+      selectedMerchant._id
+    );
+
+    setSelectedMerchant(updatedMerchant);
+  } catch (err) {
+    setActionError(err.message || "Failed to update merchant status.");
+  } finally {
+    setUpdatingStatus(false);
+  }
+};
 
   return (
     <Box sx={{ color: colors.ink, minWidth: 0 }}>
@@ -732,6 +760,29 @@ export default function MerchantsPage() {
                       {actionError}
                     </Typography>
                   )}
+
+                  <Button
+  fullWidth
+  variant="outlined"
+  disabled={updatingStatus || detailsLoading}
+  onClick={toggleMerchantStatus}
+  sx={{
+    borderRadius: "9px",
+    fontSize: 12,
+    fontWeight: 700,
+    textTransform: "none",
+    color:
+      selectedMerchant.status === "active" ? "#B93832" : "#18794E",
+    borderColor:
+      selectedMerchant.status === "active" ? "#B93832" : "#18794E",
+  }}
+>
+  {updatingStatus
+    ? "Updating..."
+    : selectedMerchant.status === "active"
+      ? "Suspend Merchant"
+      : "Activate Merchant"}
+</Button>
 
                   {selectedMerchant.kycStatus === "pending" && (
                     <>

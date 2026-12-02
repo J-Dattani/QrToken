@@ -9,9 +9,16 @@ export function getAdminMerchantById(id) {
   return adminApiRequest(`/admin/merchants/${id}`);
 }
 
+export function updateMerchantStatus(id, status) {
+  return adminApiRequest(`/admin/merchants/${id}/status`, {
+    method: "PATCH",
+    body: JSON.stringify({ status }),
+  });
+}
+
 export function updateMerchantKyc(id, payload) {
   return adminApiRequest(`/admin/merchants/${id}/kyc`, {
-    method: "PUT",
+    method: "PATCH",
     body: JSON.stringify(payload),
   });
 }

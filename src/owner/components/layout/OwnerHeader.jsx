@@ -58,7 +58,7 @@ const isStoreOpen = merchant?.isOpen ?? false;
   {/* Changed sm:block to sm:inline-block to prevent line jumping */}
   <span className="hidden shrink-0 text-[10px] font-semibold uppercase tracking-[0.08em] text-[#8A8074] sm:inline-block">
     {merchant?.tagline}
-  </span>
+  </span> 
 </div>
 
 
